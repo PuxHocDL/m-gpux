@@ -384,7 +384,7 @@ export async function offerCliSetupIfMissing(): Promise<void> {
   if (extensionContext.globalState.get<boolean>(key)) { return; }
   await extensionContext.globalState.update(key, true);
   const choice = await vscode.window.showInformationMessage(
-    "M-GPUX CLI was not found. Install a private copy to enable Dev Box and Compose commands?",
+    "M-GPUX CLI was not found. Install a private copy to enable project, dev box, and workspace commands?",
     "Set up CLI",
     "Later"
   );

@@ -40,11 +40,9 @@ nav:
       - Session Manager: sessions.md
       - Workload Presets: presets.md
       - Recipes: recipes.md
-      - Web Hosting: web-hosting.md
-      - Docker Compose: compose.md
       - Compute Gateway: gateway.md
       - Kaggle & Colab: other-clouds.md
-      - Projects, Sweeps & Run Anywhere: projects.md
+      - Projects & Run Anywhere: projects.md
       - Secrets, Images, Volumes & Alerts: workspaces.md
       - VS Code Extension: vscode.md
       - Architecture: architecture.md

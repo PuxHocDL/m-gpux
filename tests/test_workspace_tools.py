@@ -54,27 +54,22 @@ class ProjectFileTests(unittest.TestCase):
             ({"tasks": {"t": {"command": "x", "timeout": "2d"}}}, "timeout"),
             ({"tasks": {"t": {"command": "x", "volumes": {"/workspace": "v"}}}}, "volume mount"),
             ({"tasks": {"t": {"command": "x", "requirements": "nope.txt"}}}, "not found"),
-            (
-                {"tasks": {"t": {"command": "x"}}, "sweeps": {"s": {"task": "missing", "grid": {"a": [1]}}}},
-                "not declared",
-            ),
             ({"extra": 1, "tasks": {"t": {"command": "x"}}}, "top-level"),
         ]
         for doc, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(project.ProjectError, message):
                 project.validate_project(doc, self.root)
 
-    def test_grid_expansion_and_parameter_substitution(self) -> None:
-        grid = project.parse_grid_args(["lr=1e-4,3e-4", "batch=16,32", "opt=adam"])
-        self.assertEqual(grid, {"lr": [0.0001, 0.0003], "batch": [16, 32], "opt": ["adam"]})
-        combos = project.expand_grid(grid)
-        self.assertEqual(len(combos), 4)
-        self.assertEqual(
-            project.apply_params("python t.py --lr {lr}", {"lr": 0.001, "name": "a b"}),
-            "python t.py --lr 0.001 --name 'a b'",
-        )
-        with self.assertRaisesRegex(project.ProjectError, "limit"):
-            project.expand_grid({"a": list(range(20)), "b": list(range(20))}, limit=100)
+    def test_older_projects_can_still_run_regular_tasks(self) -> None:
+        doc = {
+            "defaults": {"max_parallel": 4},
+            "tasks": {"train": {"command": "python train.py"}},
+            "sweeps": {"old": {"task": "train", "grid": {"lr": [1, 2]}}},
+        }
+        loaded = project.validate_project(doc, self.root)
+        self.assertEqual(loaded["tasks"]["train"]["command"], "python train.py")
+        self.assertNotIn("sweeps", loaded)
+        self.assertNotIn("max_parallel", loaded["tasks"]["train"])
 
     def test_rendered_script_is_valid_python_with_every_marker_filled(self) -> None:
         doc = {
@@ -83,26 +78,17 @@ class ProjectFileTests(unittest.TestCase):
         }
         loaded = project.validate_project(doc, self.root)
         task = loaded["tasks"]["train"]
-        script = project.render_script(
-            loaded, task, [{"command": "python train.py", "params": {"lr": 1}}], "r1", "/tmp/r1.json"
-        )
+        script = project.render_script(loaded, task, "python train.py", "r1", "/tmp/r1.json")
         self.assertNotRegex(script.replace("# __METRICS__", ""), r"__[A-Z_]+__")
         compile(script.replace("# __METRICS__", ""), "modal_runner.py", "exec")
         self.assertIn("gpu='L4'", script)
+        self.assertIn("run_job.remote()", script)
         self.assertIn("'/root/.cache/huggingface': 'm-gpux-hf-cache'", script)
         # The runner's summary regex stops at the first ')' inside the decorator.
         decorator = re.search(r"@app\.function\(([^)]*)\)", script).group(1)
         self.assertIn("timeout=3600", decorator)
 
-    def test_best_run_and_cost_estimate(self) -> None:
-        results = [
-            {"index": 0, "exit_code": 0, "result": {"loss": 0.3}},
-            {"index": 1, "exit_code": 0, "result": {"loss": 0.1}},
-            {"index": 2, "exit_code": 1, "result": {"loss": 0.0}},
-        ]
-        self.assertEqual(project.pick_best(results, "loss", "min")["index"], 1)
-        self.assertEqual(project.pick_best(results, "loss", "max")["index"], 0)
-        self.assertIsNone(project.pick_best(results, None))
+    def test_cost_estimate(self) -> None:
         task = project.resolve_task({"command": "x", "gpu": "none", "cpu": 2}, "t", self.root)
         self.assertGreater(project.estimate_cost(task, 3600), 0)
 
@@ -155,16 +141,33 @@ class UpCommandTests(unittest.TestCase):
     def test_dry_run_prints_the_app_without_running(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / project.PROJECT_FILE).write_text('[tasks.t]\ncommand = "echo {lr}"\n', encoding="utf-8")
+            (root / project.PROJECT_FILE).write_text('[tasks.t]\ncommand = "echo hello"\n', encoding="utf-8")
             with (
                 mock.patch.object(project_plugin, "RUNS_DIR", root / "runs"),
                 mock.patch("m_gpux.core.runner.execute_modal_temp_script") as execute,
                 mock.patch.object(project_plugin.Path, "cwd", return_value=root),
             ):
-                result = runner.invoke(app, ["sweep", "t", "--grid", "lr=1,2", "--dry-run"])
+                result = runner.invoke(app, ["up", "t", "--dry-run"])
         self.assertEqual(result.exit_code, 0, result.output)
         execute.assert_not_called()
-        self.assertIn("echo 1", result.output)
+        self.assertIn("echo hello", result.output)
+
+    def test_failed_runner_exit_is_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / project.PROJECT_FILE
+            manifest.write_text('[tasks.t]\ncommand = "echo hello"\n', encoding="utf-8")
+            with (
+                mock.patch.object(project_plugin, "RUNS_DIR", root / "runs"),
+                mock.patch("m_gpux.core.runner.execute_modal_temp_script", side_effect=typer.Exit(3)),
+                mock.patch.object(project_plugin, "resolve_account", return_value="p1"),
+                mock.patch.object(project_plugin, "notify") as sent,
+            ):
+                result = runner.invoke(app, ["up", "t", "--file", str(manifest), "--yes"])
+            record = json.loads(next((root / "runs").glob("*.json")).read_text(encoding="utf-8"))
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(sent.call_args.args[0], "run.failed")
 
     def test_ci_uses_ambient_tokens_and_profiles_otherwise(self) -> None:
         tokens = {"MODAL_TOKEN_ID": "ak-x", "MODAL_TOKEN_SECRET": "as-x"}

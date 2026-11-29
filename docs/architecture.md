@@ -1,6 +1,6 @@
 # Architecture
 
-This page explains how `m-gpux` is put together: the CLI/plugin system, the generated Modal scripts, the Web Bash terminal path, and the LLM API server proxy layer.
+This page explains how `m-gpux` is put together: the CLI/plugin system, the generated Modal scripts and the LLM API server proxy layer.
 
 ## Project Structure
 
@@ -22,12 +22,9 @@ m_gpux/
   plugins/
     account/                 # profile CRUD
     billing/                 # usage reports and billing links
-    compose/                 # Docker Compose analysis, deployment, and sync
     dev/                     # persistent Modal dev container command
-    host/                    # ASGI, WSGI, and static hosting
-    hub/                     # Jupyter, scripts, Web Bash, vLLM launchers
+    hub/                     # Jupyter and vLLM launchers
     info/                    # CLI/package diagnostics
-    load/                    # GPU hardware probe
     preset/                  # reusable workload presets
     serve/                   # LLM API deployment and API key management
     sessions/                # local session tracking and workspace pull
@@ -41,7 +38,7 @@ The root command is `m_gpux.main:app`, registered in `pyproject.toml` as the `m-
 This keeps the feature surface easy to extend:
 
 - Core modules own shared behavior such as profiles, generated-script execution, GPU catalogs, and UI helpers.
-- Plugins own user-facing workflows such as `hub`, `serve`, `host`, and `billing`.
+- Plugins own user-facing workflows such as `hub`, `serve`, and `billing`.
 - Local state in `~/.m-gpux` tracks sessions, API keys, and workload presets.
 - Third-party packages can add commands without editing the root CLI.
 
@@ -76,35 +73,9 @@ Most workflows follow the same transparent execution pattern:
 3. Show the script for review before execution.
 4. Run it with `modal run`, or deploy it with `modal deploy`.
 
-This pattern is used by `hub`, `host`, `compose`, and `serve`. The generated script is intentionally editable so users can inspect Modal decorators, dependencies, timeout settings, volumes, and uploaded paths before committing to a run.
+This pattern is used by `hub` and `serve`. The generated script is intentionally editable so users can inspect Modal decorators, dependencies, timeout settings, volumes, and uploaded paths before committing to a run.
 
-## Compose Deployment Architecture
-
-`compose` adds a bridge layer between Docker Compose and Modal.
-
-The workflow:
-
-1. Finds and parses a local Compose file.
-2. Detects services, commands, ports, environment references, and common infra images.
-3. Generates a temporary Modal app that either runs services as subprocesses in one container or provisions a VM-oriented container flow.
-4. Attaches a workspace volume so local project files and later sync operations can reuse the same working directory.
-
-This keeps Compose as the local source of truth while still giving users a reviewable Modal script before launch.
-
-## Web Bash Terminal
-
-The Web Bash shell uses `ttyd` as the browser terminal bridge. The default path is deliberately close to VS Code's integrated terminal:
-
-The important choices are:
-
-- `ttyd` launches `bash --login` directly by default.
-- The prompt is simple ASCII, not a powerline or emoji-heavy prompt.
-- Browser scrollback is enabled with a larger 10,000-line buffer and wheel scrolling.
-- `/workspace` is backed by a Modal Volume for Jupyter, Web Bash, and interactive terminals. Nothing is committed on a timer: run `msync` inside the session to push `/workspace` to the Volume (`msync pull` for the other direction). Modal also commits once when the container exits.
-- `tmux` is still installed and configured, but users start it manually when they need detachable sessions.
-- Terminal rendering options favor stable glyph layout and repaint behavior.
-
-This reduces the common browser-terminal problems where tmux status lines, unicode prompt glyphs, or font-width mismatches make characters appear overwritten.
+Jupyter mounts `/workspace` on a Modal Volume. Run `!msync` in a notebook cell to commit files before pulling them locally. You can use `!msync pull` to reload changes from the Volume.
 
 ## LLM API Server Architecture
 
@@ -222,4 +193,4 @@ The shared metrics snippet uses `nvidia-smi` to report:
 - GPU temperature.
 - Power consumption.
 
-Generated Modal scripts can print one-time metrics at startup, and the `load probe` command can run a live hardware check for a selected GPU.
+Generated Modal scripts can print one-time metrics at startup.

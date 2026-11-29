@@ -1,7 +1,7 @@
 """Helpers for executing generated Modal scripts.
 
-This module hosts ``execute_modal_temp_script`` (the runner used by hub/host
-plugins) and ``scan_apps_across_profiles`` (used by the ``stop`` plugin to
+This module hosts ``execute_modal_temp_script`` (used by Hub and project runs)
+and ``scan_apps_across_profiles`` (used by the ``stop`` plugin to
 discover m-gpux apps across all Modal profiles).
 
 The runner intentionally keeps console output minimal: by default it prints a

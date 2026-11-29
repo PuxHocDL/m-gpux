@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Callable, Optional, Union
 
-import click
 from rich.prompt import FloatPrompt, Prompt
+from typer.core import TyperCommand, TyperGroup
 
 from m_gpux.core.console import console
 from m_gpux.core.ui import arrow_select
@@ -290,10 +290,9 @@ MENU: list[tuple[str, str, list[Item]]] = [
     ),
     (
         "GPU Hub",
-        "Jupyter, scripts, browser shell or vLLM on any GPU",
+        "JupyterLab or vLLM on Modal",
         [
             ("Open GPU Hub", "Pick compute, runtime and workload", ["hub"]),
-            ("Probe hardware", "Report GPU, CPU, memory and disk of a container", ["load", "probe"]),
         ],
     ),
     (
@@ -317,7 +316,6 @@ MENU: list[tuple[str, str, list[Item]]] = [
                 ],
             ),
             ("Delete", "Stop the box and forget its snapshot", ["dev", "down"]),
-            ("Web terminal", "Classic browser terminal (ttyd)", ["dev", "web"]),
         ],
     ),
     (
@@ -343,15 +341,6 @@ MENU: list[tuple[str, str, list[Item]]] = [
             ("Show", "One preset's settings", ["preset", "show", _preset]),
             ("Create", "Save a new preset", ["preset", "create"]),
             ("Delete", "Remove a preset", ["preset", "delete", _preset]),
-        ],
-    ),
-    (
-        "Web hosting",
-        "Persistent URLs for web apps",
-        [
-            ("ASGI app", "FastAPI / Starlette", ["host", "asgi"]),
-            ("WSGI app", "Flask / Django", ["host", "wsgi"]),
-            ("Static site", "A folder of HTML, JS and CSS", ["host", "static"]),
         ],
     ),
     (
@@ -403,22 +392,17 @@ MENU: list[tuple[str, str, list[Item]]] = [
         ],
     ),
     (
-        "Projects & sweeps",
-        "mgpux.toml tasks, parameter sweeps, run anywhere",
+        "Projects",
+        "mgpux.toml tasks and run anywhere",
         [
             ("Init", "Create mgpux.toml in this folder", ["init"]),
             ("Up", "Run a task on Modal", ["up", _project_task]),
-            (
-                "Sweep",
-                "Run a task over a parameter grid",
-                ["sweep", _project_task, _opt("--grid", _text("Grid (e.g. lr=1e-4,3e-4)"))],
-            ),
             (
                 "Run anywhere",
                 "Free Kaggle quota, then Colab, then Modal credit",
                 ["run", _text("Script", "main.py"), _flag("Only show the plan?", "--plan")],
             ),
-            ("Runs", "Recent up / sweep results", ["runs", "list"]),
+            ("Runs", "Recent run results", ["runs", "list"]),
             ("Run details", "Jobs, metrics and failures of one run", ["runs", "show", _run_id]),
         ],
     ),
@@ -535,27 +519,6 @@ MENU: list[tuple[str, str, list[Item]]] = [
         ],
     ),
     (
-        "Docker Compose",
-        "Run docker-compose.yml on Modal",
-        [
-            ("Check", "Analyze the compose file", ["compose", "check"]),
-            ("Up (subprocess)", "All services in one Modal app", ["compose", "up"]),
-            ("Sync", "Watch and sync local changes", ["compose", "sync"]),
-            ("VM check", "Analyze for VM mode", ["compose", "vm", "check"]),
-            ("VM up", "One GPU container runs the stack", ["compose", "vm", "up"]),
-            ("Sandbox check", "Analyze for Sandbox mode", ["compose", "sandbox", "check"]),
-            ("Sandbox up", "One Sandbox per service", ["compose", "sandbox", "up"]),
-            ("Sandbox ps", "Running Sandbox services", ["compose", "sandbox", "ps"]),
-            ("Sandbox logs", "Stream service logs", ["compose", "sandbox", "logs"]),
-            (
-                "Sandbox exec",
-                "Run a command in a service",
-                ["compose", "sandbox", "exec", _text("Service name"), _text("Command", "bash")],
-            ),
-            ("Sandbox down", "Stop all Sandbox services", ["compose", "sandbox", "down"]),
-        ],
-    ),
-    (
         "Billing & budgets",
         "Spend, prices and monthly limits",
         [
@@ -615,16 +578,10 @@ def _resolve(steps: list[Step]) -> Optional[list[str]]:
     return argv
 
 
-def _run(root: click.Command, argv: list[str]) -> None:
+def _run(root: TyperCommand | TyperGroup, argv: list[str]) -> None:
     console.print(f"\n[dim]$ m-gpux {' '.join(argv)}[/dim]\n")
     try:
-        root.main(args=argv, prog_name="m-gpux", standalone_mode=False)
-    except click.exceptions.Exit:
-        pass
-    except click.Abort:
-        console.print("\n[yellow]Cancelled.[/yellow]")
-    except click.ClickException as exc:
-        exc.show()
+        root.main(args=argv, prog_name="m-gpux")
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted.[/yellow]")
     except SystemExit:
@@ -640,7 +597,7 @@ def _active_profile() -> str:
         return "unknown"
 
 
-def run_menu(root: click.Command) -> None:
+def run_menu(root: TyperCommand | TyperGroup) -> None:
     """Loop over group → command menus until the user quits."""
     while True:
         console.print(f"\n[dim]Active account:[/dim] [bold]{_active_profile()}[/bold]")

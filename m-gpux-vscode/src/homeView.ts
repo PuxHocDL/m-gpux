@@ -14,10 +14,10 @@ import * as path from "path";
 
 const ALLOWED_COMMANDS = new Set([
   "mgpux.openHub", "mgpux.devUp", "mgpux.devManage", "mgpux.serveDeploy", "mgpux.manageServe",
-  "mgpux.serveKeysList", "mgpux.manageGateway", "mgpux.hostApp", "mgpux.composeUp",
-  "mgpux.composeSandbox", "mgpux.openDashboard", "mgpux.addAccount", "mgpux.switchAccount",
+  "mgpux.serveKeysList", "mgpux.manageGateway",
+  "mgpux.openDashboard", "mgpux.addAccount", "mgpux.switchAccount",
   "mgpux.manageBudgets", "mgpux.billingReports", "mgpux.manageImages", "mgpux.otherClouds",
-  "mgpux.loadProbe", "mgpux.openCliMenu", "mgpux.stopAll", "mgpux.openBillingDashboard",
+  "mgpux.openCliMenu", "mgpux.stopAll", "mgpux.openBillingDashboard",
   "mgpux.createPreset", "mgpux.runPreset", "mgpux.discoverApps", "mgpux.openSession",
   "mgpux.viewSessionLogs", "mgpux.stopSession", "mgpux.removeSession", "mgpux.syncSession",
   "mgpux.pushSession", "mgpux.toggleAutoSync", "mgpux.setupCli", "mgpux.checkPython",
@@ -63,7 +63,7 @@ export class HomeViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         if (e.affectsConfiguration("mgpux.autoSync")) { this.post(); }
       }),
     );
-    // Runs are written by the CLI (`m-gpux up / sweep`), mgpux.toml by the user.
+    // Runs are written by the CLI (`m-gpux up / run`), mgpux.toml by the user.
     const runs = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(path.join(os.homedir(), ".m-gpux", "runs")), "*.json")
     );
@@ -121,6 +121,7 @@ export class HomeViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     });
     if (accounts.length && !accounts.some((a) => a.active)) { accounts[0].active = true; }
     const presets = Object.entries(loadPresets())
+      .filter(([, preset]) => preset.action === "jupyter")
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, p]) => ({ name, action: p.action ?? "?", compute: p.compute_label ?? p.compute_spec ?? "" }));
     const sessions = sessionStore.list().map((s) => ({
@@ -147,7 +148,7 @@ export class HomeViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       sessions,
       presets,
       runs: recentRuns(4),
-      project: project ? { tasks: project.tasks.map((t) => t.name), sweeps: project.sweeps } : null,
+      project: project ? { tasks: project.tasks.map((t) => t.name) } : null,
     };
   }
 

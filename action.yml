@@ -1,5 +1,5 @@
 name: m-gpux up
-description: Run a task (or a sweep) from mgpux.toml on Modal GPUs, straight from a workflow.
+description: Run a task from mgpux.toml on Modal GPUs, straight from a workflow.
 author: PuxHocDL
 branding:
   icon: cpu
@@ -10,16 +10,8 @@ inputs:
     description: Task name from mgpux.toml (empty = the only task).
     required: false
     default: ""
-  sweep:
-    description: Run `m-gpux sweep` instead of `up`; set to a [sweeps.*] name or a task name.
-    required: false
-    default: ""
-  grid:
-    description: Extra sweep grid, space separated (e.g. "lr=1e-4,3e-4 batch=16,32").
-    required: false
-    default: ""
   args:
-    description: Extra arguments appended to the task's command (up only).
+    description: Extra arguments appended to the task's command.
     required: false
     default: ""
   working-directory:
@@ -70,22 +62,14 @@ runs:
         MODAL_TOKEN_ID: ${{ inputs.modal-token-id }}
         MODAL_TOKEN_SECRET: ${{ inputs.modal-token-secret }}
         TASK: ${{ inputs.task }}
-        SWEEP: ${{ inputs.sweep }}
-        GRID: ${{ inputs.grid }}
         ARGS: ${{ inputs.args }}
         PYTHONIOENCODING: utf-8
         COLUMNS: "160"
       run: |
         set +e
-        if [ -n "$SWEEP" ]; then
-          flags=()
-          for g in $GRID; do flags+=(--grid "$g"); done
-          m-gpux sweep "$SWEEP" "${flags[@]}" --account env --yes
-        else
-          # ARGS is split like a shell would split it, on purpose.
-          # shellcheck disable=SC2086
-          m-gpux up ${TASK:+"$TASK"} --account env --yes ${ARGS:+-- $ARGS}
-        fi
+        # ARGS is split like a shell would split it, on purpose.
+        # shellcheck disable=SC2086
+        m-gpux up ${TASK:+"$TASK"} --account env --yes ${ARGS:+-- $ARGS}
         code=$?
         latest=$(ls -1t ~/.m-gpux/runs/*.json 2>/dev/null | head -n1)
         if [ -n "$latest" ]; then

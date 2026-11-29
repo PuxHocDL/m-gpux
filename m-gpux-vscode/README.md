@@ -8,16 +8,15 @@
 
 - **Overview Panel** — A modern home view at the top of the sidebar: active account with a credit meter, spend at a glance, one-click launch tiles, live session cards, accounts, presets and every tool
 - **Notebook Kernels on Modal** — Run a local `.ipynb` on a Modal GPU: Jupyter sessions appear in the notebook kernel picker under *M-GPUX · Modal GPUs*, or launch a new one from there
-- **Projects, Sweeps & Run Anywhere** — `mgpux.toml` tasks run or swept from the sidebar, recent runs with their best metric and cost, and *Run Script Anywhere* (free Kaggle quota → Colab → Modal credit) on any `.py` file
+- **Projects & Run Anywhere** — Run `mgpux.toml` tasks, view recent results and cost, or select *Run Script Anywhere* on a `.py` file to choose between Kaggle, Colab and Modal
 - **Workspaces in Sync** — Secrets and images on every account, a Volume browser that downloads into your workspace, and Discord / Slack / Telegram / ntfy notifications
-- **GPU Hub Wizard** — Guided multi-step flow to launch Jupyter, Python scripts, web shells, or vLLM inference servers on any NVIDIA GPU
+- **GPU Hub Wizard** — Guided multi-step flow to launch Jupyter Lab or vLLM inference servers on any NVIDIA GPU
 - **Persistent Dev Boxes** — Create, open, pause, resume, and sync Modal Sandboxes from Quick Actions
 - **Multi-Account Management** — Add, switch, and remove Modal profiles from the sidebar
 - **Budget-Aware Billing** — See current-cycle usage and remaining budget/credit per account; set, check and enforce monthly budgets
 - **Images & Endpoint Ops** — Build prebuilt images, and warm up, restart, tail or stop your LLM endpoint without leaving the editor
 - **Every CLI Command** — Anything without a dedicated wizard is one click away in the interactive CLI menu
 - **Session Management** — Restore, discover, stop, and sync remote sessions without losing profile context
-- **Hardware Probing** — Inspect GPU/CPU/RAM metrics on any Modal container
 - **Native VS Code UI** — Output Channels for logs, progress notifications with cancel, clickable URL pop-ups when tunnels are ready
 
 ---
@@ -42,7 +41,7 @@ preferred.
 
 ```bash
 # From VSIX file
-code --install-extension m-gpux-3.0.0.vsix
+code --install-extension m-gpux-3.2.0.vsix
 ```
 
 Or in VS Code: `Ctrl+Shift+P` → **Extensions: Install from VSIX...**
@@ -57,7 +56,7 @@ After installing, run **Reload Window** (`Ctrl+Shift+P` → `Reload Window`).
 
 Click the **GPU chip icon** on the Activity Bar (left edge). The **Overview** panel
 on top covers the day-to-day: the active account and how much credit is left, spend
-across accounts, launch tiles (GPU Hub, Dev Box, Serve LLM, Host, Compose, Dashboard),
+across accounts, launch tiles (GPU Hub, Projects, Run anywhere, Dev Box, Serve LLM, Dashboard),
 session cards with open / logs / pull / push / stop buttons, accounts with spend bars
 (click one to switch), presets, and a **More tools** list. The classic tree panels sit
 below it, collapsed by default:
@@ -68,7 +67,7 @@ below it, collapsed by default:
 | **Accounts** | Lists all configured Modal profiles with active status and remaining credit |
 | **Active Sessions** | Live/restored workloads with logs, stop, and workspace sync actions |
 | **Presets** | Shared CLI/extension workload presets |
-| **Quick Actions** | GPU Hub, Dev Box, hosting, serving, Compose, billing, and management |
+| **Quick Actions** | GPU Hub, Dev Box, projects, model serving, billing, and management |
 
 ### 2. Add Your First Account
 
@@ -114,13 +113,11 @@ Choose a Modal account. **AUTO** uses the currently active profile.
 | Application | Description |
 |-------------|-------------|
 | **Jupyter Lab** | Interactive notebook server with auto-tunneling. Your workspace files are mounted at `/workspace`. |
-| **Run Python Script** | Pick a `.py` file from your workspace and execute it remotely on the selected GPU. |
-| **Bash Shell** | VS Code-like web terminal using direct `bash`, a clean prompt, reduced heartbeat noise, and optional `tmux`. |
 | **vLLM Inference Server** | Deploy an OpenAI-compatible LLM API. Models: Qwen 1.5B/7B, Llama 3.1 8B, Gemma 9B, Mistral 7B. |
 
 #### Step 4 — Configure & Launch
 
-- For Jupyter and Python: optionally use `requirements.txt` and set exclude patterns for file upload.
+- For Jupyter Lab: optionally use `requirements.txt` and set exclude patterns for file upload.
 - The extension generates a `modal_runner.py` script and opens it in the editor for review.
 - Click **Launch** → the process runs in the background with a progress notification.
 - When a tunnel URL is detected, a notification pops up with **Open in Browser** and **Copy URL** buttons.
@@ -177,7 +174,6 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `M-GPUX`:
 | `M-GPUX: Switch Account` | Switch the active profile |
 | `M-GPUX: Remove Account` | Delete a profile |
 | `M-GPUX: Refresh Accounts` | Reload accounts and fetch billing data |
-| `M-GPUX: Probe GPU Hardware` | Spin up a container and display hardware metrics |
 | `M-GPUX: Show Billing Usage` | Aggregate billing report across accounts |
 | `M-GPUX: Open Billing Dashboard` | Open Modal usage page in browser |
 | `M-GPUX: Show Info` | Display extension version and profile count |
@@ -185,7 +181,6 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `M-GPUX`:
 | `M-GPUX: Billing Reports` | Usage table, billing-cycle summary, and current GPU/CPU rates |
 | `M-GPUX: Images` | Build and publish prebuilt images, list them, or forget one |
 | `M-GPUX: Manage LLM Endpoint` | Warm up, live dashboard, logs, restart, or stop the served model |
-| `M-GPUX: Sync Compose Changes` | Watch the workspace and sync edits into a running Compose stack |
 | `M-GPUX: Show Preset` | Open a preset's settings (right-click a preset) |
 | `M-GPUX: Open Interactive CLI Menu` | Every m-gpux CLI command in an arrow-key menu, in a terminal |
 
@@ -230,7 +225,7 @@ token_secret = "as-yyyy"
 |---------|----------|
 | Extension not visible in sidebar | `Ctrl+Shift+P` → `Reload Window` |
 | `modal: command not found` | Run `M-GPUX: Set Up / Update CLI`; the managed environment includes Modal |
-| Dev Box or Compose action says CLI is missing | Choose **Install automatically**, or set `mgpux.cliPath` to an existing executable |
+| Dev Box action says CLI is missing | Choose **Install automatically**, or set `mgpux.cliPath` to an existing executable |
 | `charmap codec can't encode` error | Update to the latest extension version (fixed: sets `PYTHONIOENCODING=utf-8`) |
 | Profile won't switch | Verify `~/.modal.toml` is valid TOML |
 | Billing shows no data | Click ⟳ Refresh — billing is fetched async via the Modal SDK |

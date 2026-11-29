@@ -1,5 +1,5 @@
 // Editor surfaces for the workspace-level CLI features: mgpux.toml projects
-// (up / sweep / run anywhere / runs), Secrets & image sync across accounts,
+// (up / run anywhere / runs), Secrets & image sync across accounts,
 // notifications, and a Volume browser. Interactive flows (hidden prompts,
 // live logs) run in a terminal exactly like the CLI; the Volume browser talks
 // to the modal CLI directly so it works without m-gpux installed.
@@ -39,7 +39,7 @@ function workspaceRoot(): string | undefined {
 
 interface ProjectTask { name: string; command: string; gpu: string }
 
-export function readProjectTasks(root: string): { tasks: ProjectTask[]; sweeps: string[] } | undefined {
+export function readProjectTasks(root: string): { tasks: ProjectTask[] } | undefined {
   const file = path.join(root, "mgpux.toml");
   if (!fs.existsSync(file)) { return undefined; }
   try {
@@ -49,9 +49,9 @@ export function readProjectTasks(root: string): { tasks: ProjectTask[]; sweeps: 
       const gpu = t.gpu ?? defaults.gpu ?? "none";
       return { name, command: String(t.command ?? ""), gpu: Array.isArray(gpu) ? gpu.join(" → ") : String(gpu) };
     });
-    return { tasks, sweeps: Object.keys(doc.sweeps ?? {}) };
+    return { tasks };
   } catch {
-    return { tasks: [], sweeps: [] };
+    return { tasks: [] };
   }
 }
 
@@ -75,7 +75,6 @@ export async function manageProject(): Promise<void> {
   const items: Choice[] = project
     ? [
       { label: "$(play) Run a task", description: "m-gpux up — on Modal, results recorded", value: "up" },
-      { label: "$(beaker) Sweep a task", description: "Run it over a parameter grid in parallel", value: "sweep" },
       { label: "$(globe) Run a script anywhere", description: "Free Kaggle quota → Colab → Modal credit", value: "run" },
       { label: "$(history) Run history", description: "Exit codes, metrics and cost of past runs", value: "runs" },
       { label: "$(edit) Open mgpux.toml", value: "open" },
@@ -110,23 +109,6 @@ export async function manageProject(): Promise<void> {
     });
     if (extra === undefined) { return; }
     await runCliInTerminal(`up ${task}`, `up ${shellArg(task)}${extra.trim() ? ` -- ${extra.trim()}` : ""}`);
-  } else if (action === "sweep") {
-    const names = [...(project?.sweeps ?? []).map((s) => ({ label: `$(beaker) ${s}`, description: "[sweeps] preset", value: s })),
-      ...(project?.tasks ?? []).map((t) => ({ label: t.name, description: t.gpu, detail: t.command, value: t.name }))];
-    const target = await pick("Sweep which task?", names);
-    if (!target) { return; }
-    const isPreset = project?.sweeps.includes(target);
-    const grid = await vscode.window.showInputBox({
-      title: `m-gpux sweep ${target}`,
-      prompt: isPreset ? "Extra grid (optional), e.g. seed=1,2,3" : "Grid: name=v1,v2 separated by spaces",
-      placeHolder: "lr=1e-4,3e-4 batch=16,32",
-      validateInput: (v) => (!isPreset && !v.trim() ? "Give at least one name=v1,v2"
-        : v.trim().split(/\s+/).filter(Boolean).every((g) => /^[A-Za-z_]\w*=[^\s"'`$]+$/.test(g)) || !v.trim() ? undefined
-          : "Use name=v1,v2 (no quotes or spaces in values)"),
-    });
-    if (grid === undefined) { return; }
-    const flags = grid.trim().split(/\s+/).filter(Boolean).map((g) => `--grid ${g}`).join(" ");
-    await runCliInTerminal(`sweep ${target}`, `sweep ${shellArg(target)} ${flags}`.trim());
   } else if (action === "run") {
     await runAnywhere();
   } else {
@@ -173,7 +155,7 @@ export interface RunSummary {
   cost?: number;
 }
 
-/** The newest runs recorded by `m-gpux up / sweep / run` (local files only). */
+/** The newest runs recorded by `m-gpux up / run` (local files only). */
 export function recentRuns(limit = 5): RunSummary[] {
   try {
     const files = fs.readdirSync(RUNS_DIR).filter((f) => f.endsWith(".json")).sort().reverse().slice(0, limit);

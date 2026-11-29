@@ -70,8 +70,7 @@ API_KEY = ${JSON.stringify(apiKey)}
 vllm_image = (
     modal.Image.from_registry("nvidia/cuda:12.9.1-devel-ubuntu22.04", add_python="3.12")
     .entrypoint([])
-    .pip_install("vllm", "transformers", "hf-transfer")
-    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})
+    .pip_install("vllm", "transformers", "hf-xet")
 )
 
 hf_cache  = modal.Volume.from_name("m-gpux-hf-cache",  create_if_missing=True)
@@ -182,7 +181,6 @@ export async function runServeDeploy(): Promise<void> {
   await launchModalScript({
     scriptContent: script,
     cwd,
-    mode: "deploy",
     kind: "vllm",
     computeLabel: gpuPick.label,
     profile: selectedProfile,

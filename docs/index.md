@@ -2,7 +2,7 @@
 
 Welcome to the official docs for **m-gpux**, a production-focused CLI toolkit for Modal GPU operations.
 
-> One CLI to manage profiles, launch GPU runtimes, deploy web apps and LLM APIs, and track cloud costs.
+> One CLI to manage profiles, launch GPU runtimes, run repeatable tasks, deploy LLM APIs, and track cloud costs.
 
 ## What is m-gpux?
 
@@ -14,16 +14,14 @@ Welcome to the official docs for **m-gpux**, a production-focused CLI toolkit fo
 | **Dev Boxes** | GPU/CPU boxes on Modal Sandboxes with SSH / VS Code Remote-SSH, pause & resume, and file sync |
 | **Budgets & Prices** | $/hour in every picker, per-account monthly budgets with auto-stop, live price table |
 | **Published Images** | Build dependencies once, start in seconds on every account |
-| **Interactive GPU Hub** | Guided wizard to launch Jupyter Lab, run Python scripts, or open a web shell on any GPU |
+| **Interactive GPU Hub** | Guided wizard to launch Jupyter Lab or vLLM inference on Modal |
 | **Session Manager** | Track running Hub/dev sessions, pull remote workspaces, view logs, and stop apps |
-| **Workload Presets** | Save repeatable compute, dependency, and exclude settings for common workloads |
-| **Web Hosting** | Deploy ASGI apps, WSGI apps, and static sites with generated Modal templates, dependency prompts, and deploy/run modes |
-| **Docker Compose Lift-and-Shift** | Analyze local Compose files, generate Modal deployments, and sync app code into running stacks |
+| **Projects** | Define and run repeatable tasks from `mgpux.toml` and keep a run history |
+| **Workload Presets** | Save compute, dependency, and exclude settings for Jupyter Lab |
 | **LLM API Server** | Deploy any HuggingFace model as an OpenAI-compatible endpoint with Bearer token auth, streaming, and warm containers |
 | **API Key Management** | Create, list, show, and revoke `sk-mgpux-*` keys stored locally in `~/.m-gpux/api_keys.json` |
 | **Billing Dashboard** | Inspect 7/30/90-day usage per profile or aggregated across all accounts |
-| **GPU Metrics Probe** | Live hardware utilization (GPU %, VRAM, temperature) on running containers |
-| **App Lifecycle** | Stop any running m-gpux app (Jupyter, shells, hosted apps, LLM servers) from one command |
+| **App Lifecycle** | Stop any running m-gpux app (Jupyter or LLM servers) from one command |
 
 ## Quick Install
 
@@ -39,7 +37,7 @@ cd m-gpux && pip install -e .
 ```
 
 !!! info "Requirements"
-    Python 3.10+, Modal CLI installed (`pip install modal`), and at least one Modal account with `token_id` / `token_secret`.
+    Python 3.10+, Modal 1.6.4+ installed with `m-gpux`, and at least one Modal account with `token_id` / `token_secret`.
 
 ## Start Here
 
@@ -51,9 +49,8 @@ cd m-gpux && pip install -e .
 | [Costs, Budgets & Images](costs.md) | GPU catalog, prices, budgets, published images |
 | [Session Manager](sessions.md) | Manage tracked dev and Hub sessions |
 | [Workload Presets](presets.md) | Save and rerun common launch configs |
-| [Recipes](recipes.md) | Practical flows for devboxes, RL training, hosting, and file recovery |
-| [Web Hosting](web-hosting.md) | Host FastAPI, Flask, Django, or static sites on Modal with `m-gpux host` |
-| [Docker Compose](compose.md) | Analyze, deploy, and sync Compose stacks on Modal |
+| [Projects & Run Anywhere](projects.md) | Define a task, run it on Modal, or pick another provider |
+| [Recipes](recipes.md) | Practical flows for dev boxes, training, and file recovery |
 | [Architecture](architecture.md) | How m-gpux works internally: proxy layer, template generation, profile resolution |
 | [FAQ & Troubleshooting](faq.md) | Common errors and how to fix them |
 
@@ -68,7 +65,7 @@ m-gpux dev code     # VS Code Remote-SSH into /workspace
 m-gpux dev pause    # snapshot + stop; `dev resume` continues later
 ```
 
-`m-gpux dev up` starts a Modal Sandbox with your folder in `/workspace` and writes an `m-gpux-<name>` host to `~/.ssh/config`. The classic browser terminal is still available as `m-gpux dev web`.
+`m-gpux dev up` starts a Modal Sandbox with your folder in `/workspace` and writes an `m-gpux-<name>` host to `~/.ssh/config`.
 
 ```bash
 m-gpux sessions list
@@ -83,9 +80,6 @@ m-gpux hub
 ```
 
 The hub generates a `modal_runner.py` script, shows it for review, then executes `modal run` to start a GPU-backed Jupyter Lab with a public URL.
-
-!!! note "Hub terminal update"
-    The hub can launch Jupyter, Python scripts, vLLM serving, or a clean VS Code-like Web Bash terminal. The terminal uses direct `bash` by default, keeps `tmux` optional, and reduces WebSocket heartbeat noise for smoother interaction.
 
 ### 3. Deploy an LLM as an OpenAI-compatible API
 
@@ -109,57 +103,26 @@ After deploy, monitor your server with the live dashboard:
 m-gpux serve dashboard
 ```
 
-### 4. Host a web app on Modal
+### 4. Run a project task on Modal
 
 ```bash
-m-gpux host asgi --entry main:app
+m-gpux init
+m-gpux up
+m-gpux runs list
 ```
 
-The hosting flow supports:
+Commit `mgpux.toml` to share the task configuration. See [Projects & Run Anywhere](projects.md) for task settings and CI setup.
 
-1. **ASGI**  FastAPI, Starlette, Quart, Django ASGI
-2. **WSGI**  Flask, Django WSGI
-3. **Static**  plain HTML, CSS, and JavaScript folders
-
-During the wizard, `m-gpux` asks for:
-
-1. App name
-2. CPU or GPU compute
-3. Python dependencies or `requirements.txt`
-4. Upload exclude patterns
-5. Warm replica strategy
-6. `deploy` vs `run`
-
-!!! note "Full web guide"
-    The complete walkthrough lives in [Web Hosting](web-hosting.md), including project layouts, generated Modal patterns, scaling behavior, and troubleshooting.
-
-### 5. Lift a Docker Compose stack onto Modal
-
-```bash
-cd my-compose-project
-m-gpux compose check
-m-gpux compose up
-```
-
-Use VM mode when the stack needs fuller image behavior:
-
-```bash
-m-gpux compose vm check
-m-gpux compose vm up
-```
-
-If you keep editing local code after launch, `m-gpux compose sync` can stream changes into the running workspace volume; run `msync pull` inside the container to load them.
-
-### 6. Save A Reusable Workload Preset
+### 5. Save a Jupyter Lab preset
 
 ```bash
 m-gpux preset create
 m-gpux preset run rl-a100
 ```
 
-Hub and dev mode can also ask whether you want to save a preset after you configure a workload.
+The Hub can save your settings as a preset when you configure a Jupyter Lab session.
 
-### 7. Check costs across all accounts
+### 6. Check costs across all accounts
 
 ```bash
 m-gpux billing usage --days 7 --all
@@ -167,7 +130,7 @@ m-gpux billing usage --days 7 --all
 
 Aggregates compute spend from every configured profile into a single Rich table.
 
-### 8. Stop running apps and release GPUs
+### 7. Stop running apps and release GPUs
 
 ```bash
 m-gpux stop --all

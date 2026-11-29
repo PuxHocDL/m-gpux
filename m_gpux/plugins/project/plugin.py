@@ -1,11 +1,4 @@
-"""``project`` plugin — ``mgpux.toml``: ``init``, ``up``, ``sweep`` and ``runs``.
-
-``m-gpux init`` writes a project file, ``m-gpux up TASK`` runs a task on Modal,
-``m-gpux sweep TASK --grid lr=1e-4,3e-4`` fans a task out over a parameter grid
-with ``Function.map``, and ``m-gpux runs`` lists the results. Every run is
-recorded in ``~/.m-gpux/runs/<id>.json`` with per-job exit codes, timings,
-reported metrics and an estimated cost.
-"""
+"""Run declared Modal tasks and keep their results in local history."""
 
 from __future__ import annotations
 
@@ -17,7 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-import click
 import typer
 from rich.panel import Panel
 from rich.prompt import Confirm
@@ -30,14 +22,10 @@ from m_gpux.core.plugin import PluginBase
 from m_gpux.core.project import (
     PROJECT_FILE,
     ProjectError,
-    apply_params,
     estimate_cost,
-    expand_grid,
     find_project,
     load_project,
     output_volume,
-    parse_grid_args,
-    pick_best,
     render_script,
     render_template,
 )
@@ -46,7 +34,7 @@ from m_gpux.core.state import STATE_DIR, _read_json, _write_json, utc_now
 RUNS_DIR = STATE_DIR / "runs"
 EXTRA_ARGS = {"allow_extra_args": True, "ignore_unknown_options": True}
 
-runs_app = typer.Typer(no_args_is_help=True, help="Results of `up` and `sweep` runs.")
+runs_app = typer.Typer(no_args_is_help=True, help="Project run history.")
 
 
 def _fail(message: str) -> None:
@@ -157,25 +145,22 @@ def _results_table(record: dict[str, Any]) -> Table:
 def execute_run(
     project: dict[str, Any],
     task: dict[str, Any],
-    jobs: list[dict[str, Any]],
+    command: str,
     *,
     kind: str,
     account: Optional[str],
-    max_parallel: Optional[int] = None,
-    metric: Optional[str] = None,
-    mode: str = "min",
     yes: bool = False,
     dry_run: bool = False,
     download: bool = False,
 ) -> dict[str, Any]:
-    """Render, run and record one ``up`` or ``sweep``; returns the run record."""
+    """Render and execute a single task, then return its run record."""
     run_id = new_run_id()
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     path = run_path(run_id)
-    script = render_script(project, task, jobs, run_id, path.as_posix(), max_parallel=max_parallel, kind=kind)
+    script = render_script(project, task, command, run_id, path.as_posix(), kind=kind)
     if dry_run:
         console.print(Syntax(script, "python", theme="monokai", line_numbers=True))
-        console.print(f"[dim]{len(jobs)} job(s); nothing was run (--dry-run).[/dim]")
+        console.print("[dim]Nothing was run (--dry-run).[/dim]")
         return {}
 
     record: dict[str, Any] = {
@@ -186,9 +171,7 @@ def execute_run(
         "task": task["name"],
         "account": account or "env",
         "gpu": _gpu_label(task),
-        "jobs": len(jobs),
-        "metric": metric,
-        "mode": mode,
+        "jobs": 1,
         "status": "running",
         "started_at": utc_now(),
         "output_volume": output_volume(project),
@@ -201,11 +184,11 @@ def execute_run(
 
         execute_modal_temp_script(
             script,
-            f"{kind} {project['name']}/{task['name']} ({len(jobs)} job{'s' if len(jobs) != 1 else ''})",
+            f"{kind} {project['name']}/{task['name']}",
             profile=account,
             assume_yes=yes,
         )
-    except click.exceptions.Exit as exc:
+    except typer.Exit as exc:
         failed_to_run = exc.exit_code != 0
     except KeyboardInterrupt:
         failed_to_run = True
@@ -221,9 +204,6 @@ def execute_run(
         compute_seconds=round(seconds, 1),
         cost_estimate=estimate_cost(task, seconds),
     )
-    best = pick_best(results, metric, mode)
-    if best:
-        record["best"] = {"index": best["index"], "params": best["params"], "result": best["result"]}
     _write_json(path, record)
 
     if results:
@@ -256,20 +236,9 @@ def _download(record: dict[str, Any], account: Optional[str]) -> None:
 
 def _notify_run(record: dict[str, Any]) -> None:
     results = record.get("results", [])
-    failed = sum(1 for r in results if r.get("exit_code") != 0)
     where = f"{record['project']}/{record['task']} on {record['gpu']} ({record['account']})"
     cost = record.get("cost_estimate")
     cost_text = f" · ~{_money(cost)}" if cost is not None else ""
-    if record["kind"] == "sweep":
-        best = record.get("best")
-        best_text = f"\nBest: {best['params']} → {_metrics_text(best['result'])}" if best else ""
-        notify(
-            "sweep.done",
-            f"Sweep {record['id']} finished: {len(results) - failed}/{record['jobs']} ok",
-            f"{where}{cost_text}{best_text}",
-            level="success" if not failed and results else "warning",
-        )
-        return
     ok = record["status"] == "done"
     tail = "" if ok or not results else "\n" + str(results[0].get("tail", ""))[-600:]
     notify(
@@ -317,7 +286,7 @@ def init_command(
         console.print(
             f"[green]Wrote {workflow}[/green] [dim]Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET as repository secrets.[/dim]"
         )
-    console.print(f"[dim]Next: m-gpux up {task}   ·   m-gpux sweep {task} --grid lr=1e-4,3e-4[/dim]")
+    console.print(f"[dim]Next: m-gpux up {task}[/dim]")
 
 
 def up_command(
@@ -347,87 +316,13 @@ def up_command(
     record = execute_run(
         project,
         task,
-        [{"command": command, "params": {}}],
+        command,
         kind="up",
         account=profile,
         yes=yes,
         dry_run=dry_run,
         download=download,
     )
-    if record and record["status"] != "done":
-        raise typer.Exit(1)
-
-
-def sweep_command(
-    name: str = typer.Argument(..., help="A [sweeps.*] name or a task name."),
-    grid: Optional[list[str]] = typer.Option(None, "--grid", "-g", help="name=v1,v2 (repeatable)."),
-    max_parallel: Optional[int] = typer.Option(None, "--max-parallel", "-p", help="Containers at once."),
-    metric: Optional[str] = typer.Option(None, "--metric", help="Result key that ranks runs (e.g. loss)."),
-    mode: Optional[str] = typer.Option(None, "--mode", help="min (default) or max."),
-    max_runs: int = typer.Option(64, "--max-runs", help="Refuse grids larger than this."),
-    account: Optional[str] = typer.Option(None, "--account", "-a", help="Profile, 'auto' or 'env'."),
-    file: Optional[Path] = typer.Option(None, "--file", "-f", help=f"Path to {PROJECT_FILE}."),
-    yes: bool = typer.Option(False, "--yes", "-y", help="No prompts."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show the runs and the generated app, run nothing."),
-) -> None:
-    """Run a task once per combination of a parameter grid, in parallel.
-
-    Parameters fill {name} placeholders in the command, or are appended as
-    --name value. Each job also gets MGPUX_PARAM_<NAME> environment variables.
-    Report metrics by printing `MGPUX_RESULT {"loss": 0.1}`.
-    """
-    project = _load(file)
-    sweep = project["sweeps"].get(name)
-    task = project["tasks"].get(sweep["task"] if sweep else name)
-    if task is None:
-        _fail(f"'{name}' is neither a sweep nor a task. Tasks: {', '.join(project['tasks'])}")
-    try:
-        merged = dict(sweep["grid"]) if sweep else {}
-        merged.update(parse_grid_args(list(grid or [])) if grid else {})
-        if not merged:
-            _fail("Give a grid, e.g. --grid lr=1e-4,3e-4 --grid batch=16,32")
-        combos = expand_grid(merged, limit=max_runs)
-    except ProjectError as exc:
-        _fail(str(exc))
-        return
-    metric = metric or (sweep or {}).get("metric")
-    mode = (mode or (sweep or {}).get("mode") or "min").lower()
-    if mode not in ("min", "max"):
-        _fail("--mode must be min or max.")
-    parallel = max_parallel or (sweep or {}).get("max_parallel") or task["max_parallel"]
-    jobs = [{"command": apply_params(task["command"], params), "params": params} for params in combos]
-
-    table = Table(title=f"Sweep {project['name']}/{task['name']} — {len(jobs)} runs, {parallel} at a time")
-    table.add_column("#", justify="right", style="dim")
-    table.add_column("Command")
-    for i, job in enumerate(jobs[:12]):
-        table.add_row(str(i), job["command"])
-    if len(jobs) > 12:
-        table.add_row("…", f"{len(jobs) - 12} more")
-    console.print(table)
-    from m_gpux.core.pricing import fmt_hourly, gpu_hourly
-
-    hourly = gpu_hourly(task["gpus"][0]) if task["gpus"] else None
-    if hourly is not None:
-        console.print(f"[dim]{_gpu_label(task)} at {fmt_hourly(hourly)} each, up to {parallel} at once.[/dim]")
-    profile = None if dry_run else resolve_account(account, project["account"])
-    if not (yes or dry_run) and not Confirm.ask(f"Launch {len(jobs)} runs?", default=True):
-        raise typer.Exit(0)
-    record = execute_run(
-        project,
-        task,
-        jobs,
-        kind="sweep",
-        account=profile,
-        max_parallel=parallel,
-        metric=metric,
-        mode=mode,
-        yes=True,
-        dry_run=dry_run,
-    )
-    if record.get("best"):
-        best = record["best"]
-        console.print(f"[bold yellow]★ Best[/bold yellow] {best['params']} → {_metrics_text(best['result'])}")
     if record and record["status"] != "done":
         raise typer.Exit(1)
 
@@ -525,8 +420,8 @@ def _run_on_modal(account: str, script: Path, gpu: Optional[str], hours: float, 
     except ProjectError as exc:
         _fail(str(exc))
         return
-    project = {"name": _slug(root.name), "root": root.as_posix(), "account": None, "tasks": {"run": task}, "sweeps": {}}
-    record = execute_run(project, task, [{"command": command, "params": {}}], kind="run", account=account, yes=yes)
+    project = {"name": _slug(root.name), "root": root.as_posix(), "account": None, "tasks": {"run": task}}
+    record = execute_run(project, task, command, kind="run", account=account, yes=yes)
     if record and record["status"] != "done":
         raise typer.Exit(1)
 
@@ -582,7 +477,7 @@ def list_runs(limit: int = 50) -> list[dict[str, Any]]:
 
 @runs_app.command("list")
 def runs_list(limit: int = typer.Option(20, "--limit", "-n")) -> None:
-    """Recent `up` and `sweep` runs."""
+    """List recent project runs."""
     records = list_runs(limit)
     if not records:
         console.print("[yellow]No runs yet. Try: m-gpux up[/yellow]")
@@ -595,12 +490,13 @@ def runs_list(limit: int = typer.Option(20, "--limit", "-n")) -> None:
     table.add_column("Jobs", justify="right")
     table.add_column("Compute", justify="right")
     table.add_column("Cost", justify="right")
-    table.add_column("Best")
+    table.add_column("Result")
     for r in records:
         status = r.get("status", "?")
         style = {"done": "green", "failed": "red", "running": "cyan"}.get(status, "yellow")
         cost = r.get("cost_estimate")
-        best = r.get("best")
+        results = r.get("results") or []
+        result = (r.get("best") or next(iter(results), {})).get("result")
         table.add_row(
             r["id"],
             r.get("kind", ""),
@@ -609,7 +505,7 @@ def runs_list(limit: int = typer.Option(20, "--limit", "-n")) -> None:
             str(r.get("jobs", "")),
             f"{r.get('compute_seconds', 0):.0f}s",
             _money(cost) if isinstance(cost, (int, float)) else "—",
-            _metrics_text(best["result"]) if best else "",
+            _metrics_text(result),
         )
     console.print(table)
 
@@ -664,7 +560,7 @@ jobs:
 
 class ProjectPlugin(PluginBase):
     name = "project"
-    help = "mgpux.toml projects: init, up, sweep and run history."
+    help = "mgpux.toml projects: init, up and run history."
     rich_help_panel = "Compute Engine"
 
     def register(self, root_app):
@@ -675,9 +571,6 @@ class ProjectPlugin(PluginBase):
             context_settings=EXTRA_ARGS,
             rich_help_panel=self.rich_help_panel,
         )(up_command)
-        root_app.command("sweep", help="Run a task over a parameter grid.", rich_help_panel=self.rich_help_panel)(
-            sweep_command
-        )
         root_app.command(
             "run",
             help="Run a script wherever there is capacity: Kaggle, Colab or Modal.",

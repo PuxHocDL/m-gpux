@@ -62,7 +62,7 @@ function ControlDeck() {
         </div>
 
         <div className="mb-3 grid grid-cols-3 gap-2">
-          <Signal label="runtime" value="modal 1.5" />
+          <Signal label="runtime" value="Modal" />
           <Signal label="compute" value="L4 · ready" active />
           <Signal label="budget" value="$24.82 left" />
         </div>
@@ -73,7 +73,7 @@ function ControlDeck() {
           <span className="flex items-center gap-2 font-mono text-[10px] text-ink-muted">
             <ShieldCheck size={13} className="text-brand-600" /> profile pinned · state persisted
           </span>
-          <span className="font-mono text-[10px] text-ink-faint">v3.0.0</span>
+          <span className="font-mono text-[10px] text-ink-faint">v3</span>
         </div>
       </div>
     </motion.div>
@@ -106,7 +106,7 @@ export default function Hero() {
               transition={{ delay: 0.15, duration: 0.6 }}
               className="mt-8 max-w-2xl text-balance text-base leading-relaxed text-ink-muted sm:text-lg"
             >
-              Launch sessions, operate Sandbox dev boxes, deploy Compose stacks and track every
+              Launch sessions, operate Sandbox dev boxes, run project tasks and track every
               profile—from one CLI or directly inside VS Code.
             </motion.p>
 

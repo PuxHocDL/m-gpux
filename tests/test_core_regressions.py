@@ -174,6 +174,82 @@ class InteractiveMenuTests(unittest.TestCase):
         unknown = [path for path in self._menu_paths() if path not in commands]
         self.assertEqual(unknown, [])
 
+    def test_menu_returns_after_a_nested_command_error(self) -> None:
+        from typer.testing import CliRunner
+
+        from m_gpux.core import menu
+        from m_gpux.main import app
+
+        with (
+            mock.patch.object(menu, "MENU", [("Test", "", [("Info", "", ["info", "--bad-option"])])]),
+            mock.patch.object(menu, "arrow_select", side_effect=[0, 1]) as choose,
+            mock.patch.object(menu, "_active_profile", return_value="none"),
+            mock.patch.object(menu.Prompt, "ask", return_value=""),
+        ):
+            result = CliRunner().invoke(app, ["menu"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("--bad-option", result.output)
+        self.assertIn("No such option", result.output)
+        self.assertEqual(choose.call_count, 2)
+
+    def test_removed_workflows_are_unavailable(self) -> None:
+        from typer.testing import CliRunner
+
+        from m_gpux.main import app
+
+        for path in [("sweep",), ("host",), ("compose",), ("load", "probe"), ("dev", "web")]:
+            with self.subTest(command=path):
+                result = CliRunner().invoke(app, [*path, "--help"])
+                self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_hub_offers_only_jupyter_and_inference(self) -> None:
+        from m_gpux.plugins.hub import plugin
+
+        def choose(options, *, title, **_kwargs):
+            if title == "Select Action":
+                self.assertEqual([label for label, _ in options], ["Jupyter Notebook", "vLLM Inference"])
+                raise InterruptedError
+            return 1
+
+        with (
+            mock.patch.object(plugin, "_select_profile", return_value="test"),
+            mock.patch.object(plugin, "_activate_profile", return_value=True),
+            mock.patch.object(plugin, "arrow_select", side_effect=choose),
+            self.assertRaises(InterruptedError),
+        ):
+            plugin.hub_main()
+
+    def test_legacy_web_preset_cannot_launch(self) -> None:
+        from typer.testing import CliRunner
+
+        from m_gpux.main import app
+        from m_gpux.plugins.preset import plugin
+
+        with (
+            mock.patch.object(plugin, "get_preset", return_value={"action": "bash"}),
+            mock.patch.object(plugin, "execute_modal_temp_script") as launch,
+        ):
+            result = CliRunner().invoke(app, ["preset", "run", "old-web-shell"])
+        self.assertEqual(result.exit_code, 1, result.output)
+        launch.assert_not_called()
+
+    def test_jupyter_preset_deploys_a_complete_script(self) -> None:
+        from typer.testing import CliRunner
+
+        from m_gpux.main import app
+        from m_gpux.plugins.preset import plugin
+
+        with (
+            mock.patch.object(plugin, "get_preset", return_value={"action": "jupyter"}),
+            mock.patch.object(plugin, "execute_modal_temp_script") as launch,
+        ):
+            result = CliRunner().invoke(app, ["preset", "run", "notebook"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(launch.call_args.kwargs["deploy"])
+        script = launch.call_args.args[0]
+        self.assertNotIn("{min_containers}", script)
+        self.assertNotIn("{scaledown_window}", script)
+
 
 if __name__ == "__main__":
     unittest.main()

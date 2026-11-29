@@ -203,7 +203,7 @@ def rates_command(
     cpu = Table(title="CPU & memory")
     cpu.add_column("Resource", style="cyan")
     cpu.add_column("Functions", justify="right")
-    cpu.add_column("Sandboxes (dev, compose sandbox)", justify="right")
+    cpu.add_column("Sandboxes (dev boxes)", justify="right")
     cpu.add_row("CPU core-hour", f"${rates['cpu_hour_cost']:.4f}", f"${rates['cpu_hour_cost_sandbox']:.4f}")
     cpu.add_row("GiB memory-hour", f"${rates['mem_gib_hour_cost']:.4f}", f"${rates['mem_gib_hour_cost_sandbox']:.4f}")
     console.print(cpu)

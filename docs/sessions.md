@@ -52,7 +52,7 @@ m-gpux sessions stop sess-1234abcd
 Each session stores:
 
 - session ID
-- kind (`dev`, `bash`, `jupyter`, or `interactive`)
+- kind (for example, `dev` or `jupyter`)
 - Modal profile
 - compute label
 - Modal app name
@@ -68,4 +68,4 @@ Tunnel URLs are printed by the remote Modal app. If the local CLI did not captur
 m-gpux sessions logs <session-id>
 ```
 
-The logs include the Web Bash or Jupyter ready message and URL.
+For Jupyter, the logs include the ready message and URL.

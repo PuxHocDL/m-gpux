@@ -52,7 +52,7 @@ export default function Footer() {
         <p className="inline-flex items-center gap-1.5">
           <BookText size={14} /> © 2026 m-gpux · MIT Licensed · Made by Pux.
         </p>
-        <p>CLI + extension · version 3.0.0</p>
+        <p>CLI + VS Code extension</p>
       </div>
     </footer>
   );

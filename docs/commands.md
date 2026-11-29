@@ -16,8 +16,6 @@ Use `m-gpux --help` or `m-gpux <command> --help` for inline help at any time.
 | `m-gpux hub` | Interactive GPU session launcher |
 | `m-gpux sessions` | List, stop, inspect, and pull Hub/dev sessions |
 | `m-gpux preset` | Save and rerun common workload presets |
-| `m-gpux host` | Deploy ASGI, WSGI, or static web apps |
-| `m-gpux compose` | Analyze and deploy Docker Compose stacks on Modal |
 | `m-gpux serve` | Deploy LLMs as OpenAI-compatible APIs |
 | `m-gpux gateway` | Authenticated async API for predeclared CPU/GPU jobs |
 | `m-gpux kaggle` | Kaggle CLI across accounts: GPU quota, live kernels, AUTO pushes |
@@ -27,8 +25,7 @@ Use `m-gpux --help` or `m-gpux <command> --help` for inline help at any time.
 | `m-gpux billing` | Track compute costs and prices |
 | `m-gpux budget` | Monthly spending limits per account, with auto-stop |
 | `m-gpux image` | Prebuild & publish reusable images |
-| `m-gpux load` | GPU hardware metrics probe |
-| `m-gpux init` / `up` / `sweep` / `runs` | `mgpux.toml` projects: run tasks, parameter sweeps, run history |
+| `m-gpux init` / `up` / `runs` | `mgpux.toml` projects: define tasks, run them, and view their history |
 | `m-gpux run` | Run a script wherever there is capacity: Kaggle, Colab or Modal |
 | `m-gpux secrets` | Modal Secrets across every workspace |
 | `m-gpux volume` | Browse, upload, download and clean Volumes on any account |
@@ -46,7 +43,7 @@ m-gpux menu     # same menu, explicitly
 ```
 
 Opens an arrow-key menu of every m-gpux command, grouped by workflow (GPU Hub,
-dev boxes, sessions, presets, hosting, serving, compute gateway, Compose,
+dev boxes, sessions, presets, serving, compute gateway,
 billing & budgets, images, accounts). Arguments a command needs are picked from lists: profiles,
 presets, tracked sessions, API keys and published images. Anything else is
 asked in a short prompt. The menu prints the command it runs (for example
@@ -174,7 +171,7 @@ m-gpux billing rates
 m-gpux billing rates --refresh
 ```
 
-Prices per GPU-hour, CPU core-hour and GiB-hour (Functions vs. Sandboxes) used for the estimates in every picker. `--refresh` fetches live prices (`modal>=1.5.4`).
+Prices per GPU-hour, CPU core-hour and GiB-hour (Functions vs. Sandboxes) used for the estimates in every picker. `--refresh` fetches live prices.
 
 ### summary
 
@@ -183,7 +180,7 @@ m-gpux billing summary
 m-gpux billing summary --all
 ```
 
-Shows the current billing cycle per account: metered cost, credits and other adjustments, the amount actually billed, and the spending category (deployed apps, notebooks, volumes…) that cost the most. Requires `modal>=1.5.3`.
+Shows the current billing cycle per account: metered cost, credits and other adjustments, the amount actually billed, and the spending category (deployed apps, notebooks, volumes…) that cost the most.
 
 ---
 
@@ -199,8 +196,6 @@ m-gpux dev sync push [--all] | pull [--to DIR]
 m-gpux dev pause [NAME] [--keep-days 30]
 m-gpux dev resume [NAME] [--hours N]
 m-gpux dev down [NAME]
-m-gpux dev web            # classic browser terminal
-m-gpux dev --preset NAME  # classic mode from a preset
 ```
 
 See [Dev Boxes](dev-container.md) for the full guide.
@@ -266,7 +261,7 @@ Sessions are recorded as soon as a detached Hub/dev app starts successfully. If 
 
 ## preset
 
-Save and rerun common workload choices.
+Save and rerun common Jupyter Lab launch settings.
 
 ```bash
 m-gpux preset create
@@ -278,13 +273,12 @@ m-gpux preset delete rl-a100
 
 Presets store:
 
-- action (`bash`, `dev`, `jupyter`, or `interactive`)
 - selected profile
 - compute settings
 - pip dependency setup
 - upload exclude patterns
 
-Hub and `m-gpux dev` ask whether you want to save a preset after you configure a workload.
+The Hub offers to save a preset after you configure a Jupyter Lab session.
 
 ---
 
@@ -302,7 +296,7 @@ The hub is a step-by-step wizard:
 |---|---|
 | 1. Profile | Select which Modal profile to use if multiple exist |
 | 2. GPU | Pick from the available Modal GPU types |
-| 3. Action | Choose Jupyter Lab, Run Python script, Web Bash shell, or vLLM Inference |
+| 3. Action | Choose Jupyter Lab or vLLM Inference |
 | 4. Python | Choose Python 3.10, 3.11, 3.12, 3.13, 3.14, or enter a custom Modal-supported version |
 | 5. Review | The generated `modal_runner.py` is shown for inspection |
 | 6. Launch | Press Enter to execute, or edit the script first |
@@ -313,20 +307,6 @@ The hub is a step-by-step wizard:
 
 Launches a GPU-backed Jupyter Lab instance. A public URL is printed to the terminal so you can open it in the browser.
 
-#### Run Python script
-
-Prompts for a local `.py` filename. The script is uploaded and executed on the selected GPU.
-
-#### Web Bash shell
-
-Opens a VS Code-like terminal session in the browser. The shell now starts as direct `bash` for smoother typing, cleaner rendering, scrollback support, and optional manual `tmux` when you want detachable sessions.
-
-The remote `/workspace` is backed by a Modal Volume. Files keep the same relative paths as your local workspace. Commits are on demand: run `msync` in the shell to push `/workspace` to the Volume, or `msync pull` to pick up changes pushed from elsewhere; Modal commits once more when the container exits. On a new launch, local files overwrite matching paths in the Volume, while remote-only outputs remain. The terminal prints a `modal volume get ...` command you can run later to pull remote changes back to your machine.
-
-#### Interactive terminal for `input()` scripts
-
-When a Python script contains `input()` calls, the hub can open the same low-latency browser terminal and show the command to run, such as `python main.py`.
-
 #### vLLM Inference
 
 Starts an OpenAI-compatible API server for a selected HuggingFace model. Choose deploy mode for persistent serving, or run mode for one-off testing.
@@ -335,205 +315,6 @@ Starts an OpenAI-compatible API server for a selected HuggingFace model. Choose 
     The hub shows the full `modal_runner.py` before executing. You can modify pip packages, timeouts, environment variables, or the container image before pressing Enter.
 
 After execution completes, you are prompted whether to stop the app and release the GPU.
-
----
-
-## host
-
-Deploy regular web apps with generated Modal templates.
-
-```bash
-m-gpux host --help
-```
-
-The host command group supports:
-
-- `m-gpux host asgi` for FastAPI, Starlette, Quart, and Django ASGI
-- `m-gpux host wsgi` for Flask and Django WSGI
-- `m-gpux host static` for static HTML, CSS, and JavaScript folders
-
-Every host command accepts `--server` to run on Modal's low-latency `@app.server()` primitive (`modal>=1.5.1`; ASGI via uvicorn, WSGI via gunicorn, static via `http.server`; URLs end in `.modal.direct`), and `--strategy rolling|recreate` for redeploys. `rolling` (default) keeps the old version serving until new containers are ready; `recreate` stops old containers immediately so the next request is guaranteed to hit the new code.
-
-### asgi
-
-```bash
-m-gpux host asgi --entry main:app
-```
-
-Use this when your project exposes an ASGI application object.
-
-| Option | Description | Default |
-|---|---|---|
-| `--entry` | Python entry in `<module>:<object>` form | Prompted interactively |
-| `--name` | App name suffix used in `m-gpux-host-<name>` | Prompted interactively |
-| `--project-dir` | Local project folder to upload | Current directory |
-
-Generated behavior:
-
-- uploads your project into the container at `/app`
-- installs dependencies from `requirements.txt` or manually entered packages
-- exposes the app with `@modal.asgi_app()`
-
-Common entries:
-
-- `main:app` for FastAPI
-- `server:app` for Starlette
-- `project.asgi:application` for Django ASGI
-
-### wsgi
-
-```bash
-m-gpux host wsgi --entry app:app
-```
-
-Use this when your project exposes a WSGI application object.
-
-| Option | Description | Default |
-|---|---|---|
-| `--entry` | Python entry in `<module>:<object>` form | Prompted interactively |
-| `--name` | App name suffix used in `m-gpux-host-<name>` | Prompted interactively |
-| `--project-dir` | Local project folder to upload | Current directory |
-
-Generated behavior:
-
-- uploads your project into the container at `/app`
-- installs dependencies from `requirements.txt` or manually entered packages
-- exposes the app with `@modal.wsgi_app()`
-
-Common entries:
-
-- `app:app` for Flask
-- `project.wsgi:application` for Django WSGI
-
-### static
-
-```bash
-m-gpux host static --dir ./site
-```
-
-Serve a static directory with Python's built-in HTTP server.
-
-| Option | Description | Default |
-|---|---|---|
-| `--dir` | Local directory containing the static site | Prompted interactively |
-| `--name` | App name suffix used in `m-gpux-host-<name>` | Prompted interactively |
-
-Generated behavior:
-
-- uploads your files into the container at `/site`
-- starts `python -m http.server 8000`
-- exposes the site with `@modal.web_server(8000)`
-
-### Shared hosting flow
-
-All host flows ask for:
-
-1. Profile
-2. App name
-3. CPU or GPU compute
-4. Dependency setup
-5. Upload exclude patterns
-6. Warm replicas
-7. `deploy` vs `run`
-
-Default upload excludes:
-
-```text
-.venv,venv,__pycache__,.git,node_modules,.mypy_cache,.pytest_cache,*.egg-info,.tox,dist,build
-```
-
-Generated templates use:
-
-- `timeout=86400`
-- `scaledown_window=300`
-- `@modal.concurrent(max_inputs=100)`
-- `min_containers=0` or `1` depending on the warm-replica choice
-
-!!! note "Deploy vs run"
-    Choose `deploy` for a stable public URL that should stay online. Choose `run` for quick validation when you only want a temporary session.
-
-For the full walkthrough, see [Web Hosting](web-hosting.md).
-
----
-
-## compose
-
-Analyze and deploy Compose projects from the current folder.
-
-```bash
-m-gpux compose --help
-```
-
-### check
-
-```bash
-m-gpux compose check
-m-gpux compose check --file ./deploy/compose.prod.yml
-```
-
-Parses the Compose file and shows detected services, ports, and deployment hints without launching anything.
-
-### up
-
-```bash
-m-gpux compose up
-m-gpux compose up --file ./docker-compose.yml
-```
-
-Runs the standard single-container deployment flow.
-
-Typical flow:
-
-1. Choose or auto-pick a Modal profile
-2. Analyze the Compose services
-3. Collect environment values and exclude patterns
-4. Generate a Modal script for review
-5. Launch a detached Modal app and track it as a session
-
-### sync
-
-```bash
-m-gpux compose sync
-```
-
-Watches local files and syncs changes into the workspace volume used by the running compose deployment. The container does not reload on its own — run `msync pull` inside it when you want the pushed files loaded.
-
-### vm check
-
-```bash
-m-gpux compose vm check
-```
-
-Analyzes the stack for the VM-oriented deployment path.
-
-### vm up
-
-```bash
-m-gpux compose vm up
-```
-
-Uses the VM-oriented generator for workloads that need fuller image behavior, tunneled ports, or custom Dockerfile semantics.
-
-### sandbox
-
-```bash
-m-gpux compose sandbox up
-m-gpux compose sandbox ps
-m-gpux compose sandbox logs [service]
-m-gpux compose sandbox logs redis --no-follow --tail 200
-m-gpux compose sandbox exec web -- ls -la /app
-m-gpux compose sandbox down
-```
-
-Each service runs in its own Modal Sandbox, tagged with its service name so `ps`, `logs` and `exec` can find it. Services wait for their dependencies with readiness probes. HTTP ports get HTTPS URLs; raw TCP ports (Redis, Postgres, …) get `tcp://host:port` tunnels, and `service:port` references in environment variables are rewritten to them. `exec SERVICE -- CMD` runs a command on any OS; `exec SERVICE` without a command opens an interactive shell (not on Windows, where `modal shell` is unsupported). `logs --no-follow` reads stored history and needs `modal>=1.5.5`.
-
-### Compose notes
-
-- Supported file discovery: `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`, `compose.yaml`
-- Local environment references are surfaced during the flow so missing values can be filled in
-- `x-mgpux` metadata can override base image, apt packages, and related generation details
-
-For the full workflow, see [Docker Compose](compose.md).
 
 ---
 
@@ -771,15 +552,14 @@ Kaggle notebooks across the accounts in `~/.kaggle/zoo.json`. See
 
 ---
 
-## Projects: init, up, sweep, run, runs
+## Projects: init, up, run, runs
 
-Declarative tasks in `mgpux.toml`. See [Projects, Sweeps & Run Anywhere](projects.md).
+Declarative tasks in `mgpux.toml`. See [Projects & Run Anywhere](projects.md).
 
 | Command | Purpose |
 |---|---|
 | `m-gpux init [--command CMD] [--gpu L4] [--github-action]` | Write `mgpux.toml` (and a workflow) for this folder |
 | `m-gpux up [TASK] [--account NAME\|auto\|env] [--download] [--yes] [--dry-run] [-- ARGS…]` | Run a task on Modal and record the result |
-| `m-gpux sweep NAME [--grid k=v1,v2]… [--max-parallel N] [--metric M --mode min\|max]` | Run a task over a grid with `Function.map` |
 | `m-gpux run SCRIPT [--gpu T4] [--hours 1] [--where auto\|kaggle\|colab\|modal] [--plan]` | Pick Kaggle, Colab or Modal by free capacity |
 | `m-gpux runs list` / `runs show ID [--json]` | Run history with metrics, failures and cost |
 
@@ -873,17 +653,3 @@ How it works:
 
 Select app to stop (0=all):
 ```
-
----
-
-## load
-
-Probe GPU hardware metrics on a running container.
-
-### probe
-
-```bash
-m-gpux load probe
-```
-
-Displays live GPU utilization, VRAM usage, and temperature from a running m-gpux container.

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Pause, Play, Server, WalletCards } from "lucide-react";
+import { ArrowRight, Check, Pause, Play, WalletCards } from "lucide-react";
 import { ScrollReveal, SplitText } from "../reactbits";
 import Icon from "../ui/Icon";
 import { FEATURES } from "../../data/site";
@@ -60,27 +60,20 @@ function FeatureVisual({ type }) {
         <div className="mt-3 flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-lg bg-brand-500 font-mono text-xs font-bold">v3</span>
           <div>
-            <p className="font-mono text-xs text-white/85">m-gpux 3.0.0</p>
+            <p className="font-mono text-xs text-white/85">m-gpux CLI</p>
             <p className="font-mono text-[11px] text-signal-lime">✓ managed · ready</p>
           </div>
         </div>
       </MiniPanel>
     );
   }
-  if (type === "compose") {
+  if (type === "projects") {
     return (
-      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2">
-        {["web", "api", "worker"].map((name, index) => (
-          <div key={name} className="contents">
-            <MiniPanel className="text-center">
-              <Server size={15} className="mx-auto text-brand-500" />
-              <p className="mt-2 font-mono text-xs font-semibold text-ink">{name}</p>
-              <p className="font-mono text-[10px] text-ink-faint">sandbox</p>
-            </MiniPanel>
-            {index < 2 && <span className="h-px w-3 bg-ink/20" />}
-          </div>
-        ))}
-      </div>
+      <MiniPanel className="font-mono">
+        <p className="text-[11px] uppercase tracking-wide text-ink-faint">mgpux.toml</p>
+        <p className="mt-3 rounded-lg bg-ink px-3 py-2.5 text-xs text-signal-lime">m-gpux up train</p>
+        <p className="mt-2 text-xs text-ink-muted">Read status and metrics with m-gpux runs list.</p>
+      </MiniPanel>
     );
   }
   if (type === "serve") {

@@ -1,7 +1,7 @@
 // UI for the CLI workflows that had no extension surface: budgets, billing
 // reports, images, LLM endpoint operations, and the interactive CLI menu.
 // Long-running or table-heavy commands run in an integrated terminal (same as
-// devActions / composeActions); quick state changes run captured so the
+// devActions / workspaceTools); quick state changes run captured so the
 // sidebar can refresh and the user gets a notification.
 import * as vscode from "vscode";
 import * as fs from "fs";

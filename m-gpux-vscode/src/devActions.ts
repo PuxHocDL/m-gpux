@@ -37,7 +37,6 @@ export async function devManage(): Promise<void> {
       { label: "$(cloud-upload) Push files", command: "dev sync push", terminal: "dev sync push" },
       { label: "$(cloud-download) Pull files", command: "dev sync pull", terminal: "dev sync pull" },
       { label: "$(trash) Delete box", command: "dev down", terminal: "dev down" },
-      { label: "$(browser) Web terminal (classic)", command: "dev web", terminal: "dev web" },
     ],
     {
       title: "M-GPUX Dev Box",

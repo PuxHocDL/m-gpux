@@ -1,5 +1,4 @@
 import * as vscode from "vscode";
-import { gpuQuickPickItems } from "./gpus";
 import { AccountTreeProvider, AccountItem } from "./accountTree";
 import { ActionsTreeProvider } from "./actionsTree";
 import { SessionsTreeProvider, SessionTreeNode } from "./sessionsTree";
@@ -9,10 +8,8 @@ import { HomeViewProvider } from "./homeView";
 import { ModalKernelProvider } from "./jupyterKernel";
 import { browseVolumes, manageNotifications, manageProject, manageSync, runAnywhere } from "./workspaceTools";
 import { runHubWizard } from "./hubWizard";
-import { runHostWizard } from "./hostWizard";
 import { runServeDeploy, runServeKeyCreate, runServeKeysList, openServeDashboard } from "./serveWizard";
 import { createPreset, runPresetByName, deletePresetCommand } from "./presetWizard";
-import { composeCheck, composeUp, composeSandbox, composeSync } from "./composeActions";
 import { billingReports, manageBudgets, manageGateway, manageImages, manageOtherClouds, manageServeEndpoint, openCliMenu, openDashboard, runCliInTerminal, showPreset } from "./cliActions";
 import { devUp, devManage } from "./devActions";
 import { listApps, activateProfile, runModal, modalCommand, isAliveAppState } from "./modalCli";
@@ -384,48 +381,6 @@ export function activate(context: vscode.ExtensionContext) {
         if (choice === "Open Dashboard") {
           vscode.env.openExternal(vscode.Uri.parse("https://modal.com/settings/usage"));
         }
-      });
-    })
-  );
-
-  // Load Probe — self-contained Modal script (no m-gpux CLI dependency).
-  context.subscriptions.push(
-    vscode.commands.registerCommand("mgpux.loadProbe", async () => {
-      const gpuPick = await vscode.window.showQuickPick(
-        gpuQuickPickItems(),
-        { title: "Probe Hardware — Select GPU", placeHolder: "Which GPU to probe?" }
-      );
-      if (!gpuPick) { return; }
-
-      const probeScript = buildProbeScript(gpuPick.label);
-      const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
-      const probePath = require("path").join(workspaceFolder, ".mgpux-probe.py");
-      require("fs").writeFileSync(probePath, probeScript, "utf-8");
-
-      const out = vscode.window.createOutputChannel(`M-GPUX: Probe ${gpuPick.label}`, "log");
-      out.show(true);
-      out.appendLine(`▸ Running: modal run .mgpux-probe.py`);
-      out.appendLine(`  GPU: ${gpuPick.label}`);
-      out.appendLine(`  CWD: ${workspaceFolder}\n`);
-
-      const modal = await modalCommand(["run", ".mgpux-probe.py"]);
-      const proc = spawn(modal.cmd, modal.args, {
-        cwd: workspaceFolder,
-        shell: false,
-        windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
-      });
-      proc.stdout.on("data", (d: Buffer) => out.append(d.toString()));
-      proc.stderr.on("data", (d: Buffer) => out.append(d.toString()));
-      proc.on("close", (code: number | null) => {
-        out.appendLine(`\nExit ${code}`);
-        try { require("fs").unlinkSync(probePath); } catch { /* ignore */ }
-      });
-      // Without a listener a spawn failure (e.g. modal not installed) would be
-      // an uncaught exception in the extension host.
-      proc.on("error", (err: Error) => {
-        out.appendLine(`\n✗ Failed to start modal: ${err.message}`);
-        try { require("fs").unlinkSync(probePath); } catch { /* ignore */ }
       });
     })
   );
@@ -875,10 +830,10 @@ export function activate(context: vscode.ExtensionContext) {
       let name = item?.presetName;
       if (!name) {
         const presets = loadPresets();
-        const names = Object.keys(presets).sort();
+        const names = Object.keys(presets).filter((name) => presets[name].action === "jupyter").sort();
         if (names.length === 0) {
           const create = await vscode.window.showInformationMessage(
-            "No presets saved yet. Create one?", "Create"
+            "No Jupyter presets saved yet. Create one?", "Create"
           );
           if (create === "Create") { vscode.commands.executeCommand("mgpux.createPreset"); }
           return;
@@ -908,25 +863,12 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // ─── Host wizard ────────────────────────────────────────────
-  context.subscriptions.push(
-    vscode.commands.registerCommand("mgpux.hostApp", () => runHostWizard())
-  );
-
   // ─── Serve LLM ──────────────────────────────────────────────
   context.subscriptions.push(
     vscode.commands.registerCommand("mgpux.serveDeploy",         () => runServeDeploy()),
     vscode.commands.registerCommand("mgpux.serveKeysList",       () => runServeKeysList()),
     vscode.commands.registerCommand("mgpux.serveKeysCreate",     () => runServeKeyCreate()),
     vscode.commands.registerCommand("mgpux.openServeDashboard",  () => openServeDashboard())
-  );
-
-  // ─── Compose ────────────────────────────────────────────────
-  context.subscriptions.push(
-    vscode.commands.registerCommand("mgpux.composeCheck",   () => composeCheck()),
-    vscode.commands.registerCommand("mgpux.composeUp",      () => composeUp()),
-    vscode.commands.registerCommand("mgpux.composeSandbox", () => composeSandbox()),
-    vscode.commands.registerCommand("mgpux.composeSync",    () => composeSync())
   );
 
   // CLI workflows without a dedicated wizard elsewhere.
@@ -1120,54 +1062,6 @@ async function fetchLiveApps(profile: string): Promise<Map<string, number>> {
     if (a.name) { out.set(a.name, a.tasks); }
   }
   return out;
-}
-
-function buildProbeScript(gpu: string): string {
-  return `import modal
-
-app = modal.App("m-gpux-probe")
-image = modal.Image.debian_slim(python_version="3.12")
-
-@app.function(image=image, gpu="${gpu}", timeout=300)
-def probe():
-    import subprocess, json
-    info = {}
-    try:
-        out = subprocess.check_output([
-            "nvidia-smi",
-            "--query-gpu=name,driver_version,memory.total,memory.free,utilization.gpu,temperature.gpu,power.draw",
-            "--format=csv,noheader,nounits",
-        ], text=True)
-        for line in out.strip().split("\\n"):
-            p = [x.strip() for x in line.split(",")]
-            if len(p) >= 7:
-                info = {
-                    "name": p[0], "driver": p[1],
-                    "vram_total_mb": int(p[2]), "vram_free_mb": int(p[3]),
-                    "util_pct": int(p[4]), "temp_c": int(p[5]),
-                    "power_w": float(p[6]),
-                }
-                break
-    except Exception as exc:
-        info["nvidia_smi_error"] = str(exc)
-    try:
-        with open("/proc/meminfo") as f:
-            mi = {k.strip(): v.strip() for line in f for k, v in [line.split(":")]}
-        info["ram_total_gib"] = round(int(mi["MemTotal"].split()[0]) / 1048576, 1)
-        info["ram_free_gib"] = round(int(mi["MemAvailable"].split()[0]) / 1048576, 1)
-    except Exception:
-        pass
-    try:
-        info["cpu_count"] = int(subprocess.check_output(["nproc"], text=True).strip())
-    except Exception:
-        pass
-    print("\\n=== Probe ${gpu} ===")
-    print(json.dumps(info, indent=2))
-
-@app.local_entrypoint()
-def main():
-    probe.remote()
-`;
 }
 
 export function deactivate() {

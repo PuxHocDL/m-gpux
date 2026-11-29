@@ -764,7 +764,7 @@ function volumesView(ctx) {
     errorBanner(raw?.errors),
     h("div", { class: "kpis" },
       kpi({ label: "Volumes", glyph: "volumes", value: raw ? fmt.count(all.length) : "…", sub: `on ${accounts.size} account(s)` }),
-      kpi({ label: "Run outputs", glyph: "runs", value: raw ? fmt.count(all.filter((v) => /-outputs$/.test(v.name)).length) : "…", sub: "from m-gpux up / sweep" }),
+      kpi({ label: "Run outputs", glyph: "runs", value: raw ? fmt.count(all.filter((v) => /-outputs$/.test(v.name)).length) : "…", sub: "from project runs" }),
       kpi({ label: "Shared HF cache", glyph: "layers", value: raw ? `${cache}/${accounts.size}` : "…", sub: "accounts with m-gpux-hf-cache" })),
     card({
       title: "Volumes", flush: true,
@@ -821,17 +821,17 @@ function runsView(ctx) {
   const st = stateFor("runs", { filter: "all" });
   const { node, raw } = resolve("runs", null, { lines: 5 });
   const all = raw?.runs || [];
-  const groups = { all, sweep: all.filter((r) => r.kind === "sweep"), up: all.filter((r) => r.kind !== "sweep"), failed: all.filter((r) => r.status === "failed") };
-  const rows = groups[st.filter] || all;
+  const failed = all.filter((r) => r.status === "failed");
+  const rows = st.filter === "failed" ? failed : all;
   const cost = all.reduce((t, r) => t + (r.cost_estimate || 0), 0);
   const seconds = all.reduce((t, r) => t + (r.compute_seconds || 0), 0);
   const finished = all.filter((r) => r.status === "done" || r.status === "failed");
   return [
-    pageHead("Runs", "Results of m-gpux up, sweep and run: per-job exit codes, timings, reported metrics and cost.", [
-      cliHint("m-gpux sweep train --grid lr=1e-4,3e-4"),
+    pageHead("Runs", "Project run history with exit codes, timings, reported metrics and cost.", [
+      cliHint("m-gpux up train"),
     ]),
     h("div", { class: "kpis" },
-      kpi({ label: "Runs", glyph: "runs", value: raw ? fmt.count(all.length) : "…", sub: `${groups.sweep.length} sweeps` }),
+      kpi({ label: "Runs", glyph: "runs", value: raw ? fmt.count(all.length) : "…", sub: "project history" }),
       kpi({ label: "Success rate", glyph: "ok", value: finished.length ? fmt.pct(finished.filter((r) => r.status === "done").length / finished.length) : "—", sub: `${finished.length} finished` }),
       kpi({ label: "Compute", glyph: "gauge", value: raw ? `${(seconds / 3600).toFixed(2)} h` : "…", sub: "across all jobs" }),
       kpi({ label: "Estimated cost", glyph: "wallet", value: raw ? costText(cost) : "…", sub: "from cached rates" })),
@@ -839,8 +839,7 @@ function runsView(ctx) {
       title: "Runs", flush: true,
       body: node || [
         h("div", { class: "toolbar" }, segmented([
-          { value: "all", label: "All", count: all.length }, { value: "sweep", label: "Sweeps", count: groups.sweep.length },
-          { value: "up", label: "Single", count: groups.up.length }, { value: "failed", label: "Failed", count: groups.failed.length },
+          { value: "all", label: "All", count: all.length }, { value: "failed", label: "Failed", count: failed.length },
         ], st.filter, (v) => { st.filter = v; ctx.rerender(); })),
         table([
           { label: "Run", render: (r) => h("div", {}, h("strong", {}, `${r.project}/${r.task}`), h("div", { class: "cell-sub mono" }, r.id)) },
@@ -848,10 +847,10 @@ function runsView(ctx) {
           { label: "Status", render: (r) => statusPill(runState(r)) },
           { label: "Jobs", className: "num", render: (r) => `${r.ok}/${r.jobs}` },
           { label: "Compute", render: (r) => r.gpu || "—" },
-          { label: "Best", render: (r) => (r.best ? h("span", { class: "mono" }, metricsText(r.best.result)) : h("span", { class: "muted" }, "—")) },
+          { label: "Result", render: (r) => h("span", { class: "mono" }, metricsText((r.best || r.results[0])?.result) || "—") },
           { label: "Cost", className: "num", render: (r) => costText(r.cost_estimate) },
           { label: "Started", render: (r) => when(r.started_at) },
-        ], rows, { onRow: runDrawer, empty: empty({ glyph: "runs", title: "No runs yet", hint: "Declare tasks in mgpux.toml, then run or sweep them.", code: "m-gpux init" }) }),
+        ], rows, { onRow: runDrawer, empty: empty({ glyph: "runs", title: "No runs yet", hint: "Declare tasks in mgpux.toml and run them.", code: "m-gpux init" }) }),
       ],
     }),
   ];

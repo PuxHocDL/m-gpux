@@ -2,7 +2,7 @@
   "name": "m-gpux",
   "displayName": "M-GPUX — Modal GPU Orchestrator",
   "description": "Manage Modal GPU workloads, multi-profile accounts, and cloud billing directly from VS Code.",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "publisher": "puxpux",
   "license": "MIT",
   "repository": {
@@ -131,12 +131,6 @@
         "icon": "$(graph)"
       },
       {
-        "command": "mgpux.loadProbe",
-        "title": "Probe GPU Hardware",
-        "category": "M-GPUX",
-        "icon": "$(pulse)"
-      },
-      {
         "command": "mgpux.showInfo",
         "title": "Show Info",
         "category": "M-GPUX",
@@ -239,12 +233,6 @@
         "icon": "$(trash)"
       },
       {
-        "command": "mgpux.hostApp",
-        "title": "Host Web App (ASGI / WSGI / Static)",
-        "category": "M-GPUX",
-        "icon": "$(globe)"
-      },
-      {
         "command": "mgpux.serveDeploy",
         "title": "Deploy LLM Endpoint",
         "category": "M-GPUX",
@@ -267,24 +255,6 @@
         "title": "Open Modal Apps Dashboard",
         "category": "M-GPUX",
         "icon": "$(link-external)"
-      },
-      {
-        "command": "mgpux.composeCheck",
-        "title": "Check docker-compose.yml",
-        "category": "M-GPUX",
-        "icon": "$(checklist)"
-      },
-      {
-        "command": "mgpux.composeUp",
-        "title": "Deploy docker-compose to Modal",
-        "category": "M-GPUX",
-        "icon": "$(rocket)"
-      },
-      {
-        "command": "mgpux.composeSandbox",
-        "title": "Compose Sandbox",
-        "category": "M-GPUX",
-        "icon": "$(layers)"
       },
       {
         "command": "mgpux.discoverApps",
@@ -339,12 +309,6 @@
         "title": "Compute Gateway",
         "category": "M-GPUX",
         "icon": "$(server-environment)"
-      },
-      {
-        "command": "mgpux.composeSync",
-        "title": "Sync Compose Changes",
-        "category": "M-GPUX",
-        "icon": "$(sync)"
       },
       {
         "command": "mgpux.showPreset",
@@ -561,11 +525,11 @@
         },
         {
           "command": "mgpux.deletePreset",
-          "when": "view == mgpux.presetsView && viewItem == preset"
+          "when": "view == mgpux.presetsView && (viewItem == preset || viewItem == preset-legacy)"
         },
         {
           "command": "mgpux.showPreset",
-          "when": "view == mgpux.presetsView && viewItem == preset"
+          "when": "view == mgpux.presetsView && (viewItem == preset || viewItem == preset-legacy)"
         }
       ],
       "explorer/context": [
@@ -594,12 +558,12 @@
     "package": "vsce package"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^20.19.43",
     "@types/vscode": "1.85.0",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "sharp": "^0.35.4",
-    "typescript": "^5.3.0"
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "smol-toml": "^1.8.0"

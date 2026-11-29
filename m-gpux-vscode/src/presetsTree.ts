@@ -10,7 +10,7 @@ const PRESETS_DIR = path.join(os.homedir(), ".m-gpux");
 const PRESETS_PATH = path.join(PRESETS_DIR, "presets.json");
 
 export interface Preset {
-  action: string;           // "bash" | "jupyter"
+  action: string;           // "jupyter" or a legacy action from disk
   profile?: string;
   compute_spec?: string;    // e.g. 'gpu="L4"' or 'cpu=4, memory=2048'
   compute_label?: string;
@@ -66,7 +66,12 @@ export class PresetsTreeProvider implements vscode.TreeDataProvider<PresetItem> 
       const p = all[name];
       const compute = p.compute_label ?? p.compute_spec ?? "?";
       const desc = `${p.action ?? "?"} • ${compute}${p.profile ? ` • ${p.profile}` : ""}`;
-      return new PresetItem(name, desc, p.action === "jupyter" ? "notebook" : "terminal", name, "mgpux.runPreset", false);
+      if (p.action === "jupyter") {
+        return new PresetItem(name, desc, "notebook", name, "mgpux.runPreset", false);
+      }
+      const item = new PresetItem(name, `${desc} (retired)`, "archive", name, "mgpux.showPreset", false);
+      item.contextValue = "preset-legacy";
+      return item;
     });
   }
 }
