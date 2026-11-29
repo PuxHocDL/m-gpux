@@ -43,6 +43,7 @@ nav:
       - Compute Gateway: gateway.md
       - Kaggle & Colab: other-clouds.md
       - Projects & Run Anywhere: projects.md
+      - Long Training: training.md
       - Secrets, Images, Volumes & Alerts: workspaces.md
       - VS Code Extension: vscode.md
       - Architecture: architecture.md

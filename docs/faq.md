@@ -187,7 +187,7 @@ Fix: update credentials with `m-gpux account add` using the same profile name.
 
 ### How accurate is billing data?
 
-`m-gpux billing usage` queries the Modal API directly. The data matches what you see on [modal.com/usage](https://modal.com/usage).
+`m-gpux billing usage` queries Modal's metered charges for the current UTC month by default. The most recent hourly interval can be incomplete, and the report is before credits and adjustments. Use `m-gpux billing summary` to compare with your workspace's billed amount on [Modal](https://modal.com/settings/usage).
 
 ---
 

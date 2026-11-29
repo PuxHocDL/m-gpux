@@ -149,14 +149,22 @@ m-gpux billing usage
 m-gpux billing usage --days 7
 m-gpux billing usage --account personal
 m-gpux billing usage --all
+m-gpux billing usage --all --compute-only --resources
 ```
 
 | Option | Description | Default |
 |---|---|---|
-| `--days` | Lookback period in days | `30` |
+| `--days` | Use a daily lookback instead of the current UTC calendar month | Current UTC month |
 | `--account`, `-a` | Check a specific named profile | Active profile |
 | `--all` | Aggregate usage across all configured profiles | `false` |
 | `--resources`, `-r` | Add a cost breakdown by resource (CPU, memory, each GPU type) | `false` |
+| `--compute-only` | Count CPU, memory and GPU charges, excluding storage, egress and other resources | `false` |
+
+The current-month report uses completed hourly intervals. A service deployed in a
+previous month appears only for usage recorded in the requested period. The
+figures are metered charges before credits and adjustments. Use `billing summary`
+for the workspace's billed amount. Detailed reports depend on Modal's plan and
+workspace permissions.
 
 **Example:**
 

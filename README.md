@@ -3,7 +3,7 @@
     <img alt="m-gpux logo" src="https://raw.githubusercontent.com/PuxHocDL/m-gpux/main/m-gpux-vscode/resources/icon.png" width="96">
   </a>
   <h1>m-gpux</h1>
-  <p><strong>The GPU workbench for Modal.</strong></p>
+  <p><strong>A GPU workbench for short tasks and long training runs.</strong></p>
 
   <p>
     <a href="https://pypi.org/project/m-gpux/"><img alt="PyPI - License" src="https://img.shields.io/pypi/l/m-gpux"></a>
@@ -14,7 +14,7 @@
   </p>
 </div>
 
-m-gpux is a CLI for getting real work done on [Modal](https://modal.com) GPUs. It turns a folder on your laptop into a GPU dev box, a Jupyter session, a reproducible GPU task, or an OpenAI-compatible LLM endpoint — across every Modal account you own, with the price per hour in front of you before anything starts.
+m-gpux runs small GPU jobs on Modal, Kaggle, or Colab and continues long Hugging Face training runs across a route you configure. Training stages save checkpoints, metrics, and final weights to a private Hugging Face repository. The local dashboard tracks progress and can request a checkpoint before releasing the GPU.
 
 > [!TIP]
 > Just getting started? Run `m-gpux dev up` inside a project folder. You get a GPU box you can `ssh` or open in VS Code, and `m-gpux dev pause` snapshots it so you can pick up tomorrow with your packages and files intact.
@@ -72,6 +72,7 @@ m-gpux wraps Modal's primitives (Sandboxes, Functions, Servers, Volumes, named I
 - [Command reference](https://puxhocdl.github.io/m-gpux/commands/) — every command and option
 - [Dev boxes](https://puxhocdl.github.io/m-gpux/dev-container/) — SSH, VS Code, pause/resume, and sync in depth
 - [Projects & Run Anywhere](docs/projects.md) — repeatable tasks, run history, and CI
+- [Long Training](docs/training.md) — GPU routes, checkpoint recovery, and safe shutdown
 - [Costs, budgets & images](https://puxhocdl.github.io/m-gpux/costs/) — GPU catalog, prices, budgets, and published images
 - [Architecture](https://puxhocdl.github.io/m-gpux/architecture/) — plugins, the generated-script pattern, and how third-party plugins add commands
 - [Issues](https://github.com/PuxHocDL/m-gpux/issues) — bug reports and feature requests

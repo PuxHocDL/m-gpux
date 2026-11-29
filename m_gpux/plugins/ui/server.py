@@ -186,6 +186,11 @@ def _runs(m, q, b):
     return data.runs()
 
 
+@route("POST", rf"/api/runs/(?P<run_id>{SEG})/stop")
+def _stop_training(m, q, b):
+    return data.stop_training(_seg(m, "run_id"))
+
+
 @route("GET", r"/api/notify")
 def _notify(m, q, b):
     return data.notifications()

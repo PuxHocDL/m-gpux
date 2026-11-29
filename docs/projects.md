@@ -1,5 +1,8 @@
 # Projects & Run Anywhere
 
+Use [Long Training](training.md) for a Trainer workload that should checkpoint
+and continue across a configured GPU route.
+
 An `mgpux.toml` file declares the command, GPU, image, secrets, and volumes for
 each task. Anyone who clones the repo can run `m-gpux up train` with the same
 configuration. Each run records its exit code, metrics, and estimated cost.

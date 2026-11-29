@@ -393,8 +393,15 @@ MENU: list[tuple[str, str, list[Item]]] = [
     ),
     (
         "Projects",
-        "mgpux.toml tasks and run anywhere",
+        "Checkpointed training, project tasks and run anywhere",
         [
+            (
+                "Start training",
+                "Preview or run a checkpointed GPU route",
+                ["train", "start", _text("Training name"), _flag("Only show the plan?", "--plan")],
+            ),
+            ("Resume training", "Reattach or resume a training run", ["train", "resume", _text("Training run ID")]),
+            ("Stop training", "Request a checkpoint and safe stop", ["train", "stop", _text("Training run ID")]),
             ("Init", "Create mgpux.toml in this folder", ["init"]),
             ("Up", "Run a task on Modal", ["up", _project_task]),
             (

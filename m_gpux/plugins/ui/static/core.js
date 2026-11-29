@@ -181,6 +181,12 @@ const STATUS = {
   stopped: ["idle", "idle", "Stopped"],
   disabled: ["idle", "idle", "Disabled"],
   running: ["good", "play", "Running"],
+  planned: ["idle", "idle", "Planned"],
+  launching: ["warning", "idle", "Launching"],
+  stopping: ["warning", "idle", "Saving before stop"],
+  checkpointed: ["good", "ok", "Checkpoint saved"],
+  completed: ["good", "ok", "Completed"],
+  interrupted: ["serious", "alert", "Interrupted"],
   succeeded: ["good", "ok", "Succeeded"],
   paused: ["idle", "pause", "Paused"],
   expired: ["serious", "alert", "Expired"],
@@ -309,7 +315,11 @@ export function matches(row, query, fields) {
 
 // ─── Drawer ──────────────────────────────────────────────────
 
-export function openDrawer({ kicker, title, body }) {
+let releaseDrawer;
+
+export function openDrawer({ kicker, title, body, subscribe }) {
+  releaseDrawer?.();
+  releaseDrawer = subscribe?.();
   $("#drawer-kicker").textContent = kicker || "";
   $("#drawer-title").textContent = title || "";
   const holder = $("#drawer-body");
@@ -321,6 +331,8 @@ export function openDrawer({ kicker, title, body }) {
 }
 
 export function closeDrawer() {
+  releaseDrawer?.();
+  releaseDrawer = undefined;
   $("#drawer").classList.remove("open");
   $("#drawer").setAttribute("aria-hidden", "true");
   $("#scrim").hidden = true;

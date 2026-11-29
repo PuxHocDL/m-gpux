@@ -369,6 +369,39 @@ table.table { width: 100%; border-collapse: collapse; }
 .kv { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px 16px; margin: 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Training progress and the ordered provider route */
+.training-detail {
+  display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--raised);
+}
+.training-detail-top, .training-active-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.training-progress { display: grid; gap: 4px; min-width: 120px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.training-progress progress { width: 100%; height: 7px; accent-color: var(--accent); }
+.training-detail .training-progress { font-size: 15px; font-weight: 600; color: var(--text); }
+.training-detail .training-progress progress { height: 10px; }
+.training-active, .training-attempts, .training-route { margin: 0; padding: 0; list-style: none; }
+.training-active li, .training-attempts li, .training-route li { padding: 12px 16px; border-top: 1px solid var(--line); }
+.training-active li:first-child, .training-attempts li:first-child, .training-route li:first-child { border-top: 0; }
+.training-active li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .7fr) auto; align-items: center; gap: 12px 18px; }
+.training-active-title strong, .training-target { min-width: 0; overflow-wrap: anywhere; }
+.training-target { display: grid; }
+.training-route { counter-reset: training-route; }
+.training-route li { counter-increment: training-route; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.training-route li::before {
+  content: counter(training-route); display: grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--hover); color: var(--text-2); font: 12px var(--mono);
+}
+.training-route li[aria-current="step"] { background: var(--accent-soft); }
+.training-route li[aria-current="step"]::before { background: var(--accent); color: white; }
+.training-segment-meta { margin-top: 4px; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.training-commands { gap: 6px; }
+@media (max-width: 560px) {
+  .training-active li { grid-template-columns: minmax(0, 1fr) auto; }
+  .training-active-title { grid-column: 1 / -1; }
+  .training-detail .kv { grid-template-columns: minmax(90px, .5fr) minmax(0, 1fr); gap: 8px 10px; }
+}
+
 .logs {
   margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line);
   font: 11.5px/1.65 var(--mono); color: var(--text-2); white-space: pre-wrap; word-break: break-word;

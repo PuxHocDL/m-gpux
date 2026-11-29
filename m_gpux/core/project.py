@@ -200,7 +200,7 @@ def resolve_task(raw: dict[str, Any], name: str, root: Path) -> dict[str, Any]:
 
 def validate_project(doc: dict[str, Any], root: Path) -> dict[str, Any]:
     # Ignore legacy sweep declarations so existing tasks still run.
-    allowed = {"project", "defaults", "tasks", "sweeps"}
+    allowed = {"project", "defaults", "tasks", "sweeps", "training"}
     unknown = sorted(set(doc) - allowed)
     if unknown:
         raise ProjectError(f"Unknown top-level key(s): {', '.join(unknown)}. Use [project], [defaults] and [tasks.*].")

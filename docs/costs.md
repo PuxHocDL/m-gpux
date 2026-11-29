@@ -53,7 +53,8 @@ Budgets also change how accounts are picked:
 ## Billing reports
 
 ```bash
-m-gpux billing usage --all --resources   # per-app cost + breakdown by CPU / memory / GPU type
+m-gpux billing usage --all --resources   # metered usage for the current UTC month
+m-gpux billing usage --all --compute-only --resources  # CPU, memory and GPU charges only
 m-gpux billing summary --all             # metered vs. credits vs. billed, this month
 ```
 

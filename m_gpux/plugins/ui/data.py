@@ -17,11 +17,13 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from typing import Any, Callable, Optional
 
 import tomlkit
 
 from m_gpux import __version__
+from m_gpux.core.billing import cycle_metered_cost, utc_month_start
 from m_gpux.core.budget import budget_for, clear_budget, load_budgets, set_budget, spendable
 from m_gpux.core.modal_cli import modal_cmd, modal_env, stop_app
 from m_gpux.core.profiles import MONTHLY_CREDIT, load_config, save_config
@@ -104,7 +106,9 @@ def _run_async(coro: Any) -> Any:
     return asyncio.run_coroutine_threadsafe(coro, _loop).result(SDK_TIMEOUT)
 
 
-def _batch(name: str, profiles_: list[str], fetch: Callable, ttl: float, refresh: bool) -> dict[str, Any]:
+def _batch(
+    name: str, profiles_: list[str], fetch: Callable, ttl: float, refresh: bool, *, scope: tuple = ()
+) -> dict[str, Any]:
     """Fetch per-account data concurrently on one event loop, with per-account caching.
 
     Modal's blocking calls made from several threads end up queued behind each
@@ -115,8 +119,9 @@ def _batch(name: str, profiles_: list[str], fetch: Callable, ttl: float, refresh
     """
     with _batch_locks.setdefault(name, threading.Lock()):  # concurrent page loads share one fetch
         now = time.monotonic()
+        keys = {p: (name, (p, *scope)) for p in profiles_}
         with _cache_lock:
-            known = {p: _cache[(name, (p,))] for p in profiles_ if (name, (p,)) in _cache}
+            known = {p: _cache[key] for p, key in keys.items() if key in _cache}
         stale = [
             p
             for p in profiles_
@@ -131,9 +136,9 @@ def _batch(name: str, profiles_: list[str], fetch: Callable, ttl: float, refresh
             with _cache_lock:
                 for profile, result in zip(stale, results, strict=True):
                     shorten = ttl - ERROR_TTL if isinstance(result, BaseException) and ttl > ERROR_TTL else 0
-                    _cache[(name, (profile,))] = (time.monotonic() - shorten, result)
+                    _cache[keys[profile]] = (time.monotonic() - shorten, result)
         with _cache_lock:
-            return {p: _cache[(name, (p,))][1] for p in profiles_}
+            return {p: _cache[key][1] for p, key in keys.items()}
 
 
 def _error_text(exc: BaseException) -> str:
@@ -266,14 +271,15 @@ def _run_cli(profile: str, *args: str) -> str:
 # ─── Accounts ─────────────────────────────────────────────────
 
 
-async def _fetch_account(profile: str) -> dict[str, Any]:
+async def _fetch_account(profile: str, cycle: datetime) -> dict[str, Any]:
     import modal
 
     workspace = modal.Workspace.from_context(client=await _aclient(profile))
     await workspace.hydrate.aio()
     try:
         # Same figure as `m-gpux billing` and AUTO selection: metered cost this cycle.
-        used: Optional[float] = round(float((await workspace.billing.summary.aio()).metered_cost), 4)
+        summary = await workspace.billing.summary.aio(cycle=cycle)
+        used: Optional[float] = round(cycle_metered_cost(summary, cycle), 4)
     except Exception:  # billing needs an owner token; the workspace is still reachable
         used = None
     return {"workspace": workspace.name, "used": used}
@@ -282,7 +288,15 @@ async def _fetch_account(profile: str) -> dict[str, Any]:
 def accounts(refresh: bool = False) -> dict[str, Any]:
     entries = profiles()
     budgets = load_budgets()
-    details = _batch("_account_details", [name for name, _ in entries], _fetch_account, 300, refresh)
+    cycle = utc_month_start()
+    details = _batch(
+        "_account_details",
+        [name for name, _ in entries],
+        lambda name: _fetch_account(name, cycle),
+        300,
+        refresh,
+        scope=(cycle,),
+    )
     failed = {name: _error_text(value) for name, value in details.items() if isinstance(value, BaseException)}
     rows = []
     for name, active in entries:
@@ -686,6 +700,9 @@ def runs() -> dict[str, Any]:
         r = _read_json(path, None)
         if not isinstance(r, dict) or not r.get("id"):
             continue
+        if r.get("kind") == "training":
+            records.append(_training_run(r))
+            continue
         results = r.get("results") or []
         records.append(
             {
@@ -700,6 +717,106 @@ def runs() -> dict[str, Any]:
             }
         )
     return {"runs": records}
+
+
+_TRAINING_REASONS = (
+    "time_limit",
+    "idle",
+    "user_stop",
+    "provider_ended",
+    "route_exhausted",
+    "budget_limit",
+    "artifact_store_unavailable",
+    "completed",
+    "worker_failed",
+    "launch_rejected",
+    "coordinator_stopped",
+    "stop_delivery_failed",
+    "provider_status_unknown",
+)
+_TRAINING_METRICS = ("loss", "eval_loss", "epoch", "learning_rate", "grad_norm", "train_loss", "steps_per_second")
+
+
+def _checkpoint_name(value: Any) -> Optional[str]:
+    match = re.search(r"(?:^|/)(checkpoint-[0-9]+)$", value) if isinstance(value, str) else None
+    return match[1] if match else None
+
+
+def _training_metrics(value: Any) -> dict[str, float]:
+    if not isinstance(value, dict):
+        return {}
+    return {
+        name: value[name]
+        for name in _TRAINING_METRICS
+        if name in value and type(value[name]) in (int, float) and -float("inf") < value[name] < float("inf")
+    }
+
+
+def _training_run(record: dict[str, Any]) -> dict[str, Any]:
+    """Project training metadata without paths, provider IDs or worker exception text."""
+    target_keys = ("backend", "account", "gpu")
+    attempts = [
+        {
+            **{
+                key: a.get(key)
+                for key in (*target_keys, "status", "started_at", "ended_at", "estimate", "step", "observed_step")
+            },
+            "checkpoint": _checkpoint_name(a.get("checkpoint")),
+            "reason": a["reason"] if a.get("reason") in _TRAINING_REASONS else None,
+            "metrics": _training_metrics(a.get("metrics")),
+        }
+        for a in (record.get("attempts") or [])
+        if isinstance(a, dict)
+    ]
+    latest = attempts[-1] if attempts else {}
+    return {
+        **{
+            key: record.get(key)
+            for key in (
+                "id",
+                "kind",
+                "project",
+                "task",
+                "status",
+                "started_at",
+                "finished_at",
+                "step",
+                "max_steps",
+                "idle_seconds",
+                "max_cost_usd",
+            )
+        },
+        "account": latest.get("account"),
+        "gpu": latest.get("gpu"),
+        "observed_step": latest.get("observed_step"),
+        "can_stop": latest.get("status") in ("running", "launching") and record.get("status") != "stopping",
+        "weights_available": bool(record.get("weights")),
+        "cost_estimate": record.get("estimated_cost"),
+        "compute_seconds": record.get("compute_seconds"),
+        "checkpoint": _checkpoint_name(record.get("checkpoint")),
+        "route": [
+            {key: entry.get(key) for key in target_keys}
+            for entry in (record.get("route") or [])
+            if isinstance(entry, dict)
+        ],
+        "attempts": attempts,
+        "reason": record["reason"] if record.get("reason") in _TRAINING_REASONS else None,
+    }
+
+
+def stop_training(run_id: str) -> dict[str, Any]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", run_id):
+        raise ActionError("Invalid training run ID.")
+
+    from m_gpux.core.training import TrainingError, request_stop
+
+    try:
+        request_stop(run_id)
+    except TrainingError as exc:
+        raise ActionError(str(exc), 409) from None
+    except Exception:
+        raise ActionError("Could not request a safe stop. Refresh Runs and try again.", 502) from None
+    return {"id": run_id, "status": "stopping"}
 
 
 def notifications() -> dict[str, Any]:

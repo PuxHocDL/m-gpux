@@ -39,7 +39,7 @@ function workspaceRoot(): string | undefined {
 
 interface ProjectTask { name: string; command: string; gpu: string }
 
-export function readProjectTasks(root: string): { tasks: ProjectTask[] } | undefined {
+export function readProjectTasks(root: string): { tasks: ProjectTask[]; training: string[] } | undefined {
   const file = path.join(root, "mgpux.toml");
   if (!fs.existsSync(file)) { return undefined; }
   try {
@@ -49,9 +49,9 @@ export function readProjectTasks(root: string): { tasks: ProjectTask[] } | undef
       const gpu = t.gpu ?? defaults.gpu ?? "none";
       return { name, command: String(t.command ?? ""), gpu: Array.isArray(gpu) ? gpu.join(" → ") : String(gpu) };
     });
-    return { tasks };
+    return { tasks, training: Object.keys(doc.training ?? {}) };
   } catch {
-    return { tasks: [] };
+    return { tasks: [], training: [] };
   }
 }
 
@@ -74,6 +74,10 @@ export async function manageProject(): Promise<void> {
   const project = readProjectTasks(root);
   const items: Choice[] = project
     ? [
+      ...(project.training.length ? [
+        { label: "$(list-ordered) Preview training route", description: "Backend order, time and estimated Modal cost", value: "train-plan" },
+        { label: "$(play) Start long training", description: "Checkpointed training across GPU providers", value: "train-start" },
+      ] : []),
       { label: "$(play) Run a task", description: "m-gpux up — on Modal, results recorded", value: "up" },
       { label: "$(globe) Run a script anywhere", description: "Free Kaggle quota → Colab → Modal credit", value: "run" },
       { label: "$(history) Run history", description: "Exit codes, metrics and cost of past runs", value: "runs" },
@@ -99,6 +103,10 @@ export async function manageProject(): Promise<void> {
     setTimeout(() => { opened.dispose(); watcher.dispose(); }, 60_000);
   } else if (action === "open") {
     await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "mgpux.toml")));
+  } else if (action === "train-plan" || action === "train-start") {
+    const name = await pick("Which training task?", (project?.training ?? []).map((value) => ({ label: value, value })));
+    if (!name) { return; }
+    await runCliInTerminal("Long training", `train start ${shellArg(name)}${action === "train-plan" ? " --plan" : ""}`);
   } else if (action === "up") {
     const task = await pickTask(root, "Run which task?");
     if (!task) { return; }

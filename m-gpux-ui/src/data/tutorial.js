@@ -124,7 +124,7 @@ export const TUTORIAL_STEPS = [
     validate: /^m-?gpux\s+billing\s+usage(\s+.*)?$/i,
     reward: "Costs in view",
     output: [
-      { tone: "info", text: "Usage · last 30 days · all profiles" },
+      { tone: "info", text: "Usage · current UTC month · all profiles" },
       { tone: "text", text: "personal   A10    4.2h   $3.81" },
       { tone: "text", text: "research   L4     9.7h   $6.55" },
       { tone: "ok", text: "Σ total   $10.36" },

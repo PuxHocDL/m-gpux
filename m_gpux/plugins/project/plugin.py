@@ -522,6 +522,11 @@ def runs_show(
     if as_json:
         console.print_json(json.dumps(record))
         return
+    if record.get("kind") == "training":
+        from m_gpux.plugins.project.training_cli import show
+
+        show(record)
+        return
     console.print(_results_table(record))
     for r in record.get("results", []):
         if r.get("exit_code") != 0 and r.get("tail"):
@@ -564,6 +569,8 @@ class ProjectPlugin(PluginBase):
     rich_help_panel = "Compute Engine"
 
     def register(self, root_app):
+        from m_gpux.plugins.project.training_cli import app as training_app
+
         root_app.command("init", help="Create mgpux.toml for this folder.", rich_help_panel="Start here")(init_command)
         root_app.command(
             "up",
@@ -578,3 +585,4 @@ class ProjectPlugin(PluginBase):
             rich_help_panel=self.rich_help_panel,
         )(run_command)
         root_app.add_typer(runs_app, name="runs", rich_help_panel=self.rich_help_panel)
+        root_app.add_typer(training_app, name="train", rich_help_panel=self.rich_help_panel)
