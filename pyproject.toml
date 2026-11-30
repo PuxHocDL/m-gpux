@@ -42,6 +42,7 @@ Issues = "https://github.com/PuxHocDL/m-gpux/issues"
 
 [project.scripts]
 m-gpux = "m_gpux.main:app"
+m-gpux-mcp = "m_gpux.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["m_gpux*"]
@@ -75,6 +76,8 @@ ui = "m_gpux.plugins.ui.plugin:UIPlugin"
 volume = "m_gpux.plugins.volume.plugin:VolumePlugin"
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
 dev = [
     "build>=1.6.1",
     "pyyaml>=6.0.4",

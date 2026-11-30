@@ -46,6 +46,7 @@ nav:
       - Long Training: training.md
       - Secrets, Images, Volumes & Alerts: workspaces.md
       - VS Code Extension: vscode.md
+      - Agent Tools: agent-tools.md
       - Architecture: architecture.md
   - Support:
       - FAQ and Troubleshooting: faq.md

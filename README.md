@@ -73,6 +73,7 @@ m-gpux wraps Modal's primitives (Sandboxes, Functions, Servers, Volumes, named I
 - [Dev boxes](https://puxhocdl.github.io/m-gpux/dev-container/) — SSH, VS Code, pause/resume, and sync in depth
 - [Projects & Run Anywhere](docs/projects.md) — repeatable tasks, run history, and CI
 - [Long Training](docs/training.md) — GPU routes, checkpoint recovery, and safe shutdown
+- [Agent tools](docs/agent-tools.md) — local MCP, repository skill, and provider source maps
 - [Costs, budgets & images](https://puxhocdl.github.io/m-gpux/costs/) — GPU catalog, prices, budgets, and published images
 - [Architecture](https://puxhocdl.github.io/m-gpux/architecture/) — plugins, the generated-script pattern, and how third-party plugins add commands
 - [Issues](https://github.com/PuxHocDL/m-gpux/issues) — bug reports and feature requests
