@@ -9,26 +9,26 @@ cd my-project
 m-gpux dev
 ```
 
-Choose your profile, compute, dependencies, and excludes. Save a preset when prompted if you expect to reuse the setup.
+Choose your profile, compute, dependencies, and excludes.
 
 Later:
 
 ```bash
-m-gpux sessions list
-m-gpux sessions pull <session-id> --to ./m-gpux-workspace
-m-gpux sessions stop <session-id>
+m-gpux dev sync pull --to ./m-gpux-workspace
+m-gpux dev pause
 ```
 
 ## RL Training Loop
 
 ```bash
-m-gpux dev
-python train_lamarckian_rl.py
+m-gpux init --command "python train_lamarckian_rl.py"
+m-gpux up
+m-gpux runs list
 ```
 
-On the next launch, local code edits overwrite matching files in the Volume, while remote-only folders such as `experiments/` remain.
+Set the GPU and dependencies in `mgpux.toml` to reuse the configuration. Write checkpoints under `$MGPUX_OUTPUT_DIR` and pass `--download` to `up` to pull them back.
 
-## Reusable Preset
+## Reusable Jupyter Lab Preset
 
 ```bash
 m-gpux preset create
@@ -37,38 +37,9 @@ m-gpux preset run rl-a100
 
 Use this when you repeatedly select the same GPU, dependency setup, and exclude patterns.
 
-## Web App Hosting
-
-```bash
-m-gpux host asgi --entry main:app
-```
-
-Use `host` for FastAPI, Flask, Django, or static sites when you want a stable Modal URL.
-
-## Compose Stack On Modal
-
-```bash
-cd my-compose-project
-m-gpux compose check
-m-gpux compose up
-```
-
-When the stack needs fuller image semantics or multiple tunneled ports:
-
-```bash
-m-gpux compose vm check
-m-gpux compose vm up
-```
-
-If you keep iterating on the code after launch:
-
-```bash
-m-gpux compose sync
-```
-
 ## Recover Remote Files
 
-If you created files inside a Hub/dev terminal:
+To recover files from a Hub Jupyter session, commit the Volume with `!msync` in a notebook cell, then pull it locally:
 
 ```bash
 m-gpux sessions list

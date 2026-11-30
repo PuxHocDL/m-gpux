@@ -3,7 +3,7 @@
 ``m-gpux notify add`` registers a channel, ``notify test`` checks it, and
 ``notify watch`` runs a small loop that reports when m-gpux apps stop or run
 too long, when an account runs low on credit or goes over budget, and when a
-gateway job finishes. ``up``, ``sweep``, ``run``, ``gateway submit --wait``
+gateway job finishes. ``up``, ``run``, ``gateway submit --wait``
 and ``budget check`` notify on their own.
 """
 

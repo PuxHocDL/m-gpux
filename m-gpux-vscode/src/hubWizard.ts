@@ -3,10 +3,8 @@ import { GPU_CATALOG, gpuDescription } from "./gpus";
 import * as path from "path";
 import * as fs from "fs";
 import * as crypto from "crypto";
-import { loadProfiles, switchProfile, getActiveProfile, fetchFunctionWebUrl } from "./config";
-import { sessionStore, newSessionId, SessionKind, sessionLogPath, appendSessionLog } from "./sessionStore";
-import { extractWebEndpoint, modalCommand } from "./modalCli";
-import { startLiveSync } from "./liveSync";
+import { loadProfiles, switchProfile, getActiveProfile } from "./config";
+import { launchModalScript } from "./sessionLauncher";
 
 // ---------------------------------------------------------------------------
 // GPU catalogue (mirrors CLI)
@@ -97,141 +95,6 @@ def _monitor_metrics(interval=30):
     t = threading.Thread(target=_loop, daemon=True)
     t.start()
 `;
-
-// `$` helper: TypeScript template literals interpret `${...}` as interpolation.
-// Use `${D}{foo}` to emit a literal `${foo}` into the bashrc (for bash parameter expansion).
-const D = "$";
-
-const WEB_TERMINAL_BASHRC = String.raw`
-# ---------- env ----------
-export TERM=xterm-256color
-export LANG=C.UTF-8
-export LC_ALL=C.UTF-8
-export EDITOR=nano
-export HISTSIZE=50000
-export HISTFILESIZE=100000
-export HISTCONTROL=ignoreboth:erasedups
-shopt -s histappend checkwinsize globstar 2>/dev/null
-
-# ---------- color ----------
-export CLICOLOR=1
-export LESS="-R"
-export GREP_COLORS="mt=01;38;5;214"
-
-# ---------- aliases ----------
-alias ll='ls -lah --color=auto --group-directories-first'
-alias la='ls -A --color=auto'
-alias l='ls -CF --color=auto'
-alias ..='cd ..'
-alias ...='cd ../..'
-alias ....='cd ../../..'
-alias gpus='nvidia-smi'
-alias g='git'
-alias gs='git status'
-alias gl='git log --oneline --graph --decorate -20'
-alias py='python'
-alias ipy='ipython'
-alias venv='python -m venv .venv && source .venv/bin/activate'
-command -v batcat >/dev/null && alias cat='batcat --paging=never --style=plain' && alias bat='batcat'
-command -v fdfind >/dev/null && alias fd='fdfind'
-command -v btop  >/dev/null && alias top='btop'
-alias df='df -h'
-alias du='du -h'
-alias free='free -h'
-alias mkdir='mkdir -pv'
-
-# ---------- fzf ----------
-[ -f /usr/share/doc/fzf/examples/key-bindings.bash ] && source /usr/share/doc/fzf/examples/key-bindings.bash
-[ -f /usr/share/doc/fzf/examples/completion.bash ]   && source /usr/share/doc/fzf/examples/completion.bash
-export FZF_DEFAULT_OPTS="--height 40% --layout=reverse --border --color=bg+:#313244,bg:#1e1e2e,spinner:#f5e0dc,hl:#f38ba8,fg:#cdd6f4,header:#f38ba8,info:#cba6f7,pointer:#f5e0dc,marker:#f5e0dc,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8"
-command -v fdfind >/dev/null && export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --exclude .git'
-
-# ---------- prompt ----------
-export PS1='\[\e[1;36m\]\w\[\e[0m\] \[\e[1;32m\]\$\[\e[0m\] '
-
-cd /workspace 2>/dev/null || true
-
-# ---------- welcome banner ----------
-if [ -z "$M_GPUX_WELCOMED" ] && [ -t 1 ]; then
-    export M_GPUX_WELCOMED=1
-    _GREEN='\033[38;5;150m'; _DIM='\033[2m'; _BOLD='\033[1m'; _R='\033[0m'
-    printf "\n${D}{_BOLD}M-GPUX Web Terminal${D}{_R}\n"
-    if command -v nvidia-smi >/dev/null 2>&1; then
-        _gpu=$(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | head -1 | sed 's/, / - /;s/$/ MiB/')
-        [ -n "$_gpu" ] && printf "GPU: %s\n" "$_gpu"
-    fi
-    _cpu=$(grep -c ^processor /proc/cpuinfo 2>/dev/null)
-    _mem=$(awk '/MemTotal/ {printf "%.1f GiB", $2/1024/1024}' /proc/meminfo 2>/dev/null)
-    printf "CPU: %s cores   RAM: %s   WD: /workspace\n" "${D}{_cpu:-?}" "${D}{_mem:-?}"
-    printf "${D}{_DIM}Tools: ll, py, gpus, rg, fd, top.  Inside tmux 'main' — Ctrl+B then D detaches; close & reopen URL to reattach.${D}{_R}\n\n"
-fi
-`;
-
-const WEB_TERMINAL_TMUX_CONF = String.raw`
-set -g default-terminal "xterm-256color"
-set -ga terminal-overrides ",xterm-256color:Tc"
-set -as terminal-features ",xterm-256color:RGB"
-set -g mouse on
-set -g history-limit 200000
-set -g status off
-setw -g mode-keys vi
-set -sg escape-time 0
-set -g base-index 1
-setw -g pane-base-index 1
-set -g renumber-windows on
-set -g focus-events on
-
-# --- Smooth scrolling ---
-bind -n WheelUpPane   if-shell -F "#{alternate_on}" "send-keys -M" "select-pane -t=; copy-mode -e; send-keys -M"
-bind -n WheelDownPane if-shell -F "#{alternate_on}" "send-keys -M" "select-pane -t=; send-keys -M"
-bind -T copy-mode-vi WheelUpPane   send-keys -X -N 3 scroll-up
-bind -T copy-mode-vi WheelDownPane send-keys -X -N 3 scroll-down
-
-# nicer splits
-bind | split-window -h -c "#{pane_current_path}"
-bind - split-window -v -c "#{pane_current_path}"
-bind r source-file ~/.tmux.conf \; display "reloaded"
-
-# --- Catppuccin Mocha ---
-set -g status-position bottom
-set -g status-justify left
-set -g status-style "bg=#1e1e2e fg=#cdd6f4"
-set -g status-left-length 60
-set -g status-right-length 120
-set -g status-left "#[bg=#cba6f7,fg=#1e1e2e,bold] m-gpux #[bg=#313244,fg=#cba6f7] #S #[bg=#1e1e2e,fg=#313244] "
-set -g status-right "#[fg=#313244]#[bg=#313244,fg=#fab387] #(awk '{printf \"%.2f\", $1}' /proc/loadavg) #[bg=#313244,fg=#a6e3a1]#[bg=#a6e3a1,fg=#1e1e2e,bold] %H:%M "
-setw -g window-status-format "#[fg=#6c7086] #I:#W "
-setw -g window-status-current-format "#[bg=#cba6f7,fg=#1e1e2e,bold] #I:#W #[bg=#1e1e2e,fg=#cba6f7]"
-set -g pane-border-style "fg=#313244"
-set -g pane-active-border-style "fg=#cba6f7"
-set -g message-style "bg=#cba6f7,fg=#1e1e2e,bold"
-`;
-
-const STABLE_TTYD_FLAGS = [
-  "-W",
-  "-P", "120",
-  "-t", "fontSize=14",
-  "-t", "fontFamily=Cascadia Mono, Consolas, Menlo, monospace",
-  "-t", "fontWeight=400",
-  "-t", "fontWeightBold=700",
-  "-t", "lineHeight=1.2",
-  "-t", "letterSpacing=0",
-  "-t", "cursorStyle=bar",
-  "-t", "cursorBlink=true",
-  "-t", "scrollback=10000",
-  "-t", "scrollSensitivity=1",
-  "-t", "rendererType=canvas",
-  "-t", "customGlyphs=true",
-  "-t", "rescaleOverlappingGlyphs=true",
-  "-t", "drawBoldTextInBrightColors=false",
-  "-t", "smoothScrollDuration=125",
-  "-t", "fastScrollModifier=alt",
-  "-t", "fastScrollSensitivity=10",
-  "-t", "disableResizeOverlay=true",
-  "-t", "macOptionIsMeta=true",
-  "-t", "theme={\"background\":\"#1e1e2e\",\"foreground\":\"#cdd6f4\",\"cursor\":\"#f5e0dc\",\"cursorAccent\":\"#1e1e2e\",\"selectionBackground\":\"#585b70\",\"black\":\"#45475a\",\"red\":\"#f38ba8\",\"green\":\"#a6e3a1\",\"yellow\":\"#f9e2af\",\"blue\":\"#89b4fa\",\"magenta\":\"#f5c2e7\",\"cyan\":\"#94e2d5\",\"white\":\"#bac2de\",\"brightBlack\":\"#585b70\",\"brightRed\":\"#f38ba8\",\"brightGreen\":\"#a6e3a1\",\"brightYellow\":\"#f9e2af\",\"brightBlue\":\"#89b4fa\",\"brightMagenta\":\"#f5c2e7\",\"brightCyan\":\"#94e2d5\",\"brightWhite\":\"#a6adc8\"}",
-  "-T", "xterm-256color",
-];
 
 // ---------------------------------------------------------------------------
 // Container-side workspace sync
@@ -344,92 +207,6 @@ def serve():
 `;
 }
 
-function pythonScript(computeSpec: string, computeLabel: string, pythonVersion: string, localDir: string, scriptName: string, pipSection: string, excludePatterns: string[]): string {
-  return `import modal
-import subprocess
-import sys
-
-${METRICS_SNIPPET}
-
-app = modal.App("m-gpux-runner")
-image = modal.Image.debian_slim(python_version="${pythonVersion}")${pipSection}.add_local_dir(
-    "${localDir}", remote_path="/workspace", ignore=${JSON.stringify(toRecursiveIgnore(excludePatterns))}
-)
-
-@app.function(image=image, ${computeSpec}, timeout=86400)
-def run_script():
-    _print_metrics()
-    print("[EXECUTING] ${scriptName} on ${computeLabel}...")
-    subprocess.run(
-        [sys.executable, "/workspace/${scriptName}"],
-        text=True,
-        check=True,
-    )
-`;
-}
-
-function bashScript(computeSpec: string, pythonVersion: string, localDir: string, excludePatterns: string[]): string {
-  const workspaceVolume = workspaceVolumeName(localDir);
-  return `import modal
-import os
-import subprocess
-import threading
-import time
-
-${METRICS_SNIPPET}
-
-app = modal.App("m-gpux-shell")
-workspace_volume = modal.Volume.from_name("${workspaceVolume}", create_if_missing=True)
-image = (
-    modal.Image.debian_slim(python_version="${pythonVersion}")
-    .apt_install(
-        "bash", "curl", "tmux", "nano", "vim", "git", "htop", "btop",
-        "fzf", "ripgrep", "fd-find", "bat", "locales", "ca-certificates",
-        "swig", "build-essential", "unzip",
-    )
-    .run_commands(
-        "curl -sLo /usr/local/bin/ttyd https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 && chmod +x /usr/local/bin/ttyd",
-        "mkdir -p /root/.config",
-    )
-    .add_local_dir("${localDir}", remote_path="/workspace_seed", ignore=${JSON.stringify(toRecursiveIgnore(excludePatterns))})
-)
-
-MINUTE = 60
-HOUR = 60 * MINUTE
-
-def _prepare_workspace():
-    os.makedirs("/workspace", exist_ok=True)
-    # Local files should win on every launch, while remote-only outputs remain.
-    subprocess.run(["cp", "-a", "/workspace_seed/.", "/workspace/"], check=False)
-    workspace_volume.commit()
-
-${syncHelperBlock(workspaceVolume)}
-@app.function(
-    image=image,
-    ${computeSpec},
-    timeout=24 * HOUR,
-    scaledown_window=60 * MINUTE,
-    max_containers=1,
-    volumes={"/workspace": workspace_volume},
-)
-@modal.concurrent(max_inputs=50)
-@modal.web_server(port=8888, startup_timeout=5 * MINUTE)
-def serve():
-    _print_metrics()
-    _prepare_workspace()
-    _install_sync_helper()
-    env = {**os.environ, "TERM": "xterm-256color", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
-    with open("/root/.bashrc", "w", encoding="utf-8") as f:
-        f.write(${JSON.stringify(WEB_TERMINAL_BASHRC)})
-    with open("/root/.tmux.conf", "w", encoding="utf-8") as f:
-        f.write(${JSON.stringify(WEB_TERMINAL_TMUX_CONF)})
-    subprocess.Popen(
-        ["ttyd", *${JSON.stringify(STABLE_TTYD_FLAGS)}, "-p", "8888", "bash", "-lc", "tmux new-session -A -s main"],
-        env=env,
-    )
-`;
-}
-
 function vllmScript(computeSpec: string, pythonVersion: string, modelName: string, tensorParallel: number): string {
   return `import modal
 import subprocess
@@ -443,8 +220,7 @@ MODEL_NAME = "${modelName}"
 vllm_image = (
     modal.Image.from_registry("nvidia/cuda:12.9.1-devel-ubuntu22.04", add_python="${pythonVersion}")
     .entrypoint([])
-    .pip_install("vllm", "transformers", "hf-transfer")
-    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})
+    .pip_install("vllm", "transformers", "hf-xet")
 )
 
 hf_cache = modal.Volume.from_name("m-gpux-hf-cache", create_if_missing=True)
@@ -496,7 +272,7 @@ function workspaceVolumeName(localDir: string): string {
 // Wizard
 // ---------------------------------------------------------------------------
 /** `presetAction` skips the "Choose Application" step (e.g. the notebook kernel picker asks for Jupyter). */
-export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" | "vllm"): Promise<void> {
+export async function runHubWizard(presetAction?: "jupyter" | "vllm"): Promise<void> {
   // Step 0: Select profile
   const profiles = loadProfiles();
   if (profiles.length === 0) {
@@ -557,22 +333,12 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
       {
         label: "$(notebook) Jupyter Lab",
         description: "Interactive notebook with auto-tunneling",
-        action: "jupyter",
-      },
-      {
-        label: "$(play) Run Python Script",
-        description: "Upload workspace & execute a .py file",
-        action: "python",
-      },
-      {
-        label: "$(terminal) Bash Shell",
-        description: "VS Code-like web terminal (direct bash)",
-        action: "bash",
+        action: "jupyter" as const,
       },
       {
         label: "$(server) vLLM Inference Server",
         description: "OpenAI-compatible LLM API endpoint (GPU only)",
-        action: "vllm",
+        action: "vllm" as const,
       },
     ],
     {
@@ -581,7 +347,7 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
     }
   );
   if (!actionPick) { return; }
-  const action = (actionPick as any).action as string;
+  const action = actionPick.action;
 
   // Step 3: Compute type — vLLM is GPU-only, everything else can run on CPU.
   let computeSpec: string;
@@ -619,19 +385,17 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
       computeLabel = gpuCount > 1 ? `${gpuPick} x${gpuCount}` : gpuPick;
     }
   }
-  const selectedGpu = computeLabel;
-
   // Step 3: Select Python version
   const pythonVersion = await pickPythonVersion();
   if (!pythonVersion) { return; }
 
   // Get workspace directory
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (!workspaceFolder && action !== "bash") {
+  if (!workspaceFolder) {
     vscode.window.showErrorMessage("No workspace folder open. Please open a folder first.");
     return;
   }
-  const localDir = (workspaceFolder ?? ".").replace(/\\/g, "/");
+  const localDir = workspaceFolder.replace(/\\/g, "/");
 
   // Default exclude patterns
   const defaultExcludes = [
@@ -640,9 +404,6 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
   ];
 
   let scriptContent: string;
-  // "deploy" = persistent web service (modal deploy). "run" = foreground job.
-  let mode: "deploy" | "run" = "run";
-
   switch (action) {
     case "jupyter": {
       const pipSection = await askPipSection(localDir);
@@ -651,24 +412,6 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
       const persistence = await pickJupyterPersistence();
       if (!persistence) { return; }
       scriptContent = jupyterScript(computeSpec, pythonVersion, localDir, pipSection, excludes, persistence.minContainers, persistence.scaledownWindow);
-      mode = "deploy";
-      break;
-    }
-    case "python": {
-      const pyFile = await pickPythonFile(localDir);
-      if (!pyFile) { return; }
-      const pipSection = await askPipSection(localDir);
-      const excludes = await askExcludePatterns(defaultExcludes);
-      if (!excludes) { return; }
-      scriptContent = pythonScript(computeSpec, computeLabel, pythonVersion, localDir, pyFile, pipSection, excludes);
-      mode = "run";
-      break;
-    }
-    case "bash": {
-      const excludes = await askExcludePatterns(defaultExcludes);
-      if (!excludes) { return; }
-      scriptContent = bashScript(computeSpec, pythonVersion, localDir, excludes);
-      mode = "deploy";
       break;
     }
     case "vllm": {
@@ -677,20 +420,18 @@ export async function runHubWizard(presetAction?: "jupyter" | "python" | "bash" 
       // computeSpec is guaranteed GPU-shape here (e.g. gpu="H100:2"); reuse it
       // directly and run vLLM with tensor parallelism across the chosen GPUs.
       scriptContent = vllmScript(computeSpec, pythonVersion, model, gpuCount);
-      mode = "deploy";
       break;
     }
-    default:
-      return;
   }
 
-  // Step 5: Show generated script and execute. Jupyter / bash / interactive
-  // mount a workspace volume — those get bidirectional live sync. python is
-  // a one-shot run with `add_local_dir` and vllm has no user workspace, so
-  // we pass undefined and the launcher skips sync setup.
-  const wantsSync = action === "jupyter" || action === "bash";
-  const volumeForSync = wantsSync ? workspaceVolumeName(localDir) : undefined;
-  await showAndExecuteScript(scriptContent, selectedGpu, action, mode, localDir, volumeForSync);
+  await launchModalScript({
+    scriptContent,
+    cwd: localDir,
+    kind: action,
+    computeLabel,
+    profile: selectedProfileName,
+    workspaceVolume: action === "jupyter" ? workspaceVolumeName(localDir) : undefined,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -807,25 +548,6 @@ async function askExcludePatterns(defaults: string[]): Promise<string[] | undefi
   return input.split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-async function pickPythonFile(localDir: string): Promise<string | undefined> {
-  const files: string[] = fs.readdirSync(localDir).filter((f: string) => f.endsWith(".py"));
-  if (files.length === 0) {
-    const manual = await vscode.window.showInputBox({
-      title: "Enter Python script filename",
-      placeHolder: "main.py",
-    });
-    return manual;
-  }
-  const pick = await vscode.window.showQuickPick(
-    files.map((f: string) => ({ label: f })),
-    {
-      title: "Select Python script to run",
-      placeHolder: "Choose a .py file from your workspace",
-    }
-  );
-  return pick?.label;
-}
-
 async function pickVllmModel(): Promise<string | undefined> {
   const models = [
     { label: "Qwen/Qwen2.5-1.5B-Instruct", description: "Tiny 1.5B — T4/L4 friendly, fast" },
@@ -839,254 +561,4 @@ async function pickVllmModel(): Promise<string | undefined> {
     placeHolder: "Choose an LLM model",
   });
   return pick?.label;
-}
-
-async function showAndExecuteScript(
-  content: string,
-  gpu: string,
-  actionType: string,
-  mode: "deploy" | "run",
-  localDir: string,
-  workspaceVolume?: string
-): Promise<void> {
-  const { spawn } = require("child_process");
-
-  // Write temporary script
-  const runnerPath = path.join(localDir, "modal_runner.py");
-  fs.writeFileSync(runnerPath, content, "utf-8");
-
-  // Open in editor for review
-  const doc = await vscode.workspace.openTextDocument(runnerPath);
-  await vscode.window.showTextDocument(doc, { preview: true });
-
-  // Ask to execute
-  const choice = await vscode.window.showInformationMessage(
-    `Ready to launch ${actionType} on ${gpu}. Review the script, then choose an action.`,
-    { modal: true },
-    "Launch",
-    "Cancel"
-  );
-
-  if (choice === "Cancel" || !choice) {
-    vscode.window.showInformationMessage("Execution cancelled. modal_runner.py kept for manual use.");
-    return;
-  }
-
-  const activeProfile = getActiveProfile();
-  const profileName = activeProfile?.name ?? "default";
-
-  // Output channel is silent — it is only revealed via "View Logs" on the session node.
-  const outputChannel = vscode.window.createOutputChannel(`M-GPUX: ${actionType} (${gpu})`, "log");
-  outputChannel.appendLine(`═══════════════════════════════════════════════`);
-  outputChannel.appendLine(`  M-GPUX: Launching ${actionType} on ${gpu}`);
-  outputChannel.appendLine(`  Profile: ${profileName}`);
-  outputChannel.appendLine(`  Time: ${new Date().toLocaleString()}`);
-  outputChannel.appendLine(`═══════════════════════════════════════════════\n`);
-
-  outputChannel.appendLine(`▸ Using profile: ${profileName}\n`);
-
-  const runnerFilename = path.basename(runnerPath);
-  const args = mode === "deploy"
-    ? ["deploy", runnerFilename]
-    : ["run", runnerFilename];
-
-  outputChannel.appendLine(`▸ Running: modal ${args.join(" ")}`);
-  outputChannel.appendLine(`  CWD: ${localDir}`);
-  outputChannel.appendLine(`  Mode: ${mode === "deploy" ? "Persistent web service" : "One-shot run"}\n`);
-
-  // Register session in store BEFORE spawn so the sidebar shows "starting"
-  const sessionId = newSessionId();
-  const kind = (actionType as SessionKind);
-  const logPath = sessionLogPath(sessionId);
-  // Truncate any stale log from a prior id collision (extremely unlikely)
-  try { fs.writeFileSync(logPath, ""); } catch { /* ignore */ }
-
-  // For deploys, key the session on the App name straight from the script
-  // (e.g. modal.App("m-gpux-jupyter")). `modal app list` reports that name as
-  // the app's "Description", which is exactly what discovery reconciles
-  // against — so we don't have to rely on scraping a dashboard URL out of
-  // stdout (whose format the server controls and may not match our regex).
-  const deployAppId = mode === "deploy" ? extractWebEndpoint(content)?.appName : undefined;
-
-  const session = {
-    id: sessionId,
-    kind,
-    gpu,
-    profile: profileName,
-    status: "starting" as const,
-    startedAt: Date.now(),
-    output: outputChannel,
-    cwd: localDir,
-    detached: mode === "deploy",
-    logPath,
-    workspaceVolume,
-    appId: deployAppId,
-  };
-  sessionStore.add(session);
-
-  // Start bidirectional sync if this action mounts a workspace volume.
-  // We start before spawning modal so the initial push happens while the
-  // container is still building its image.
-  const driver = startLiveSync({
-    volumeName: workspaceVolume,
-    workspaceDir: localDir,
-    profile: activeProfile,
-    output: outputChannel,
-  });
-  if (driver) { sessionStore.update(sessionId, { liveSync: driver }); }
-
-  // Reveal the sidebar so the user sees the new session
-  vscode.commands.executeCommand("mgpux.sessionsView.focus").then(undefined, () => {/* ignore */});
-
-  // For `modal deploy` the local CLI exits quickly once the deployment is
-  // accepted, and the remote app lives independently — we don't need
-  // `detached: true` (which spawns a visible console window on Windows even
-  // with windowsHide). For `modal run` we let the local process die with
-  // VS Code: the user explicitly chose foreground mode.
-  const modal = await modalCommand(args);
-  const proc = spawn(modal.cmd, modal.args, {
-    cwd: localDir,
-    shell: false,
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      MODAL_PROFILE: profileName,
-      PYTHONIOENCODING: "utf-8",
-      PYTHONUTF8: "1",
-    },
-  });
-
-  sessionStore.update(sessionId, { proc });
-
-  // ---- output handlers ----
-  let buffer = "";
-  let gotAccessUrl = false;
-  let gotAppMeta = false;
-
-  const handleChunk = (text: string) => {
-    outputChannel.append(text);
-    const s = sessionStore.get(sessionId);
-    if (s) { appendSessionLog(s, text); }
-    buffer += text;
-    if (buffer.length > 16000) {
-      buffer = buffer.slice(-8000);
-    }
-
-    if (!gotAppMeta) {
-      // `modal run` output: ✓ Initialized. View run at https://modal.com/apps/<ws>/main/ap-XXXXX
-      // `modal deploy` output: View Deployment: https://modal.com/apps/<ws>/main/deployed/<name>
-      const runMatch = buffer.match(/https?:\/\/modal\.com\/apps\/[^\s"']*\/(ap-[A-Za-z0-9]+)/);
-      if (runMatch) {
-        gotAppMeta = true;
-        sessionStore.update(sessionId, {
-          appId: runMatch[1],
-          dashboardUrl: runMatch[0],
-        });
-      } else {
-        const deployMatch = buffer.match(/https?:\/\/modal\.com\/apps\/[^\s"']*\/deployed\/([A-Za-z0-9_-]+)/);
-        if (deployMatch) {
-          gotAppMeta = true;
-          // For deployed apps, use the app NAME as the identifier — `modal app stop` accepts both.
-          sessionStore.update(sessionId, {
-            appId: deployMatch[1],
-            dashboardUrl: deployMatch[0],
-          });
-        }
-      }
-    }
-
-    if (!gotAccessUrl) {
-      // Public access URLs: *.modal.run (deployed web_server) or *.modal.host (modal.forward).
-      const m = buffer.match(/https?:\/\/[^\s"']*modal\.(?:host|run)[^\s"']*/);
-      if (m) {
-        gotAccessUrl = true;
-        const url = m[0];
-        sessionStore.update(sessionId, {
-          status: "ready",
-          accessUrl: url,
-        });
-        // One-shot toast so the URL is not buried in the output channel.
-        vscode.window.showInformationMessage(
-          `${actionType} ready on ${gpu}: ${url}`,
-          "Open in Browser",
-          "Copy URL"
-        ).then((choice) => {
-          if (choice === "Open in Browser") {
-            vscode.env.openExternal(vscode.Uri.parse(url));
-          } else if (choice === "Copy URL") {
-            vscode.env.clipboard.writeText(url);
-            vscode.window.showInformationMessage("URL copied.");
-          }
-        });
-      }
-    }
-  };
-
-  proc.stdout.on("data", (d: Buffer) => handleChunk(d.toString()));
-  proc.stderr.on("data", (d: Buffer) => handleChunk(d.toString()));
-
-  proc.on("close", (code: number | null) => {
-    const s = sessionStore.get(sessionId);
-    if (!s) { return; }
-    if (code === 0) {
-      outputChannel.appendLine(`\n✓ Local process completed (code 0).`);
-      // `modal deploy` exits 0 as soon as the app is accepted — the remote
-      // service keeps running independently of the local CLI process, so a
-      // clean exit means "deployed", regardless of whether we managed to
-      // scrape an access URL out of stdout (recent `modal` CLI versions no
-      // longer print the function's web URL during deploy, only the
-      // dashboard link — see `gotAppMeta` above). `modal run` (python) exiting
-      // 0 means the one-shot job genuinely finished.
-      const stillUp = mode === "deploy";
-      sessionStore.update(sessionId, {
-        status: stillUp ? "ready" : "stopped",
-        proc: undefined,
-      });
-      if (!stillUp) {
-        try { s.liveSync?.dispose(); } catch { /* ignore */ }
-        sessionStore.update(sessionId, { liveSync: undefined });
-      } else if (!gotAccessUrl) {
-        // Best-effort: fetch the real web URL via the SDK since it wasn't in
-        // the CLI output. Non-blocking — the session is already "ready".
-        const endpoint = extractWebEndpoint(content);
-        if (endpoint && activeProfile?.token_id && activeProfile?.token_secret) {
-          fetchFunctionWebUrl(activeProfile.token_id, activeProfile.token_secret, endpoint.appName, endpoint.functionName)
-            .then((url) => {
-              if (url && sessionStore.get(sessionId)) {
-                sessionStore.update(sessionId, { accessUrl: url });
-                outputChannel.appendLine(`\n✓ Resolved access URL: ${url}`);
-              }
-            })
-            .catch(() => { /* best-effort */ });
-        }
-      }
-    } else if (s.status === "stopping") {
-      outputChannel.appendLine(`\n• Local process exited after stop (code ${code}).`);
-      sessionStore.update(sessionId, { status: "stopped", proc: undefined });
-      try { s.liveSync?.dispose(); } catch { /* ignore */ }
-      sessionStore.update(sessionId, { liveSync: undefined });
-    } else {
-      outputChannel.appendLine(`\n✗ Process exited with code ${code}.`);
-      sessionStore.update(sessionId, { status: "failed", proc: undefined });
-      try { s.liveSync?.dispose(); } catch { /* ignore */ }
-      sessionStore.update(sessionId, { liveSync: undefined });
-      vscode.window.showWarningMessage(
-        `M-GPUX: ${actionType} on ${gpu} exited with code ${code}. Right-click the session → View Logs.`
-      );
-    }
-
-    // Cleanup temp file
-    try {
-      if (fs.existsSync(runnerPath)) {
-        fs.unlinkSync(runnerPath);
-      }
-    } catch { /* ignore */ }
-  });
-
-  proc.on("error", (err: Error) => {
-    outputChannel.appendLine(`\n✗ Failed to start: ${err.message}`);
-    sessionStore.update(sessionId, { status: "failed", proc: undefined });
-    vscode.window.showErrorMessage(`M-GPUX: failed to run modal: ${err.message}`);
-  });
 }

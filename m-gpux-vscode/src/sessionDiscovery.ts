@@ -33,9 +33,7 @@ function inferKind(name: string): SessionKind {
   if (name.includes("runner")) { return "python"; }
   if (name.includes("shell") || name.includes("interactive")) { return "bash"; }
   if (name.includes("vllm") || name.includes("serve")) { return "vllm"; }
-  // Host wizard uses kinds like "host-asgi" / "host-wsgi" / "host-static"
-  // which are not part of the canonical SessionKind union but are still
-  // shown correctly by the sessions tree.
+  // Recognize earlier host deployments so they can still be managed.
   if (name.includes("host-asgi"))   { return "host-asgi" as SessionKind; }
   if (name.includes("host-wsgi"))   { return "host-wsgi" as SessionKind; }
   if (name.includes("host-static")) { return "host-static" as SessionKind; }

@@ -25,7 +25,7 @@ from m_gpux.core.workspaces import WorkspaceError, for_each, resolve_targets, sh
 
 app = typer.Typer(no_args_is_help=True)
 
-# Packages every m-gpux interactive image needs (ttyd shell, sshd for dev, basics).
+# Shared interactive environment packages, including sshd for dev boxes.
 BASE_APT = ["git", "curl", "wget", "tmux", "htop", "openssh-server", "build-essential"]
 
 BUILD_SCRIPT = """

@@ -1,16 +1,10 @@
-// Shared launcher that mirrors hubWizard.ts:showAndExecuteScript — write a
-// modal_runner.py, optionally preview, then spawn `modal run|deploy` and
-// register a Session so the sidebar / status bar reflect it.
-//
-// hubWizard.ts keeps its own copy for historical reasons; new wizards
-// (host, serve, preset) call into this module.
+// Preview and deploy a generated Modal app, then track it in the sidebar.
 import * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
 import {
   sessionStore,
   newSessionId,
-  SessionKind,
   sessionLogPath,
   appendSessionLog,
 } from "./sessionStore";
@@ -24,11 +18,7 @@ export interface LaunchOptions {
   scriptContent: string;
   /** Working directory where modal_runner.py is written and `modal` is invoked. */
   cwd: string;
-  /** "deploy" leaves a persistent web service running on Modal. "run" is a
-   *  foreground one-shot. */
-  mode: "deploy" | "run";
-  /** Short label for the session, e.g. "asgi", "wsgi", "static", "vllm-serve". */
-  kind: SessionKind | string;
+  kind: "jupyter" | "vllm";
   /** Compute label shown in the sidebar — usually "T4", "L4", "CPU", … */
   computeLabel: string;
   /** Modal profile name used to launch this app. */
@@ -41,7 +31,7 @@ export interface LaunchOptions {
   /** Name of the Modal Volume mounted at /workspace in the running container.
    *  When set, the launcher starts a LiveSyncDriver that pushes local edits
    *  and pulls remote changes back. Leave undefined for sessions without
-   *  a workspace volume (e.g. one-shot python runs, vllm serves). */
+   *  a workspace volume (e.g. vLLM). */
   workspaceVolume?: string;
 }
 
@@ -74,41 +64,33 @@ export async function launchModalScript(opts: LaunchOptions): Promise<void> {
   output.appendLine(`═══════════════════════════════════════════════`);
   output.appendLine(`  M-GPUX: Launching ${opts.kind} on ${opts.computeLabel}`);
   output.appendLine(`  Profile: ${opts.profile}`);
-  output.appendLine(`  Mode: ${opts.mode === "deploy" ? "Persistent web service" : "One-shot run"}`);
   output.appendLine(`  CWD: ${opts.cwd}`);
   output.appendLine(`  Time: ${new Date().toLocaleString()}`);
   output.appendLine(`═══════════════════════════════════════════════\n`);
 
   output.appendLine(`▸ Using profile: ${opts.profile}\n`);
 
-  const args = opts.mode === "deploy" ? ["deploy", runnerFilename] : ["run", runnerFilename];
+  const args = ["deploy", runnerFilename];
   output.appendLine(`▸ Running: modal ${args.join(" ")}\n`);
 
   const sessionId = newSessionId();
   const logPath = sessionLogPath(sessionId);
   try { fs.writeFileSync(logPath, ""); } catch { /* ignore */ }
 
-  // SessionKind is a small union ("jupyter"|"python"|"bash"|"vllm"); when the
-  // caller passes a non-canonical label we still register the session so the
-  // sidebar shows it — TypeScript is satisfied by the cast and the union is
-  // only used cosmetically for icons.
-  const kind = opts.kind as SessionKind;
-
   // Key deploy sessions on the App name from the script so discovery can
   // reconcile them even if the dashboard URL never gets scraped from stdout.
-  // See the matching note in hubWizard.showAndExecuteScript.
-  const deployAppId = opts.mode === "deploy" ? extractWebEndpoint(opts.scriptContent)?.appName : undefined;
+  const deployAppId = extractWebEndpoint(opts.scriptContent)?.appName;
 
   sessionStore.add({
     id: sessionId,
-    kind,
+    kind: opts.kind,
     gpu: opts.computeLabel,
     profile: opts.profile,
     status: "starting",
     startedAt: Date.now(),
     output,
     cwd: opts.cwd,
-    detached: opts.mode === "deploy",
+    detached: true,
     logPath,
     workspaceVolume: opts.workspaceVolume,
     appId: deployAppId,
@@ -203,13 +185,8 @@ export async function launchModalScript(opts: LaunchOptions): Promise<void> {
       // whether stdout happened to contain a scrapeable access URL (recent
       // `modal` CLI versions no longer print the function's web URL during
       // deploy, only the dashboard link).
-      const stillUp = opts.mode === "deploy";
-      sessionStore.update(sessionId, { status: stillUp ? "ready" : "stopped", proc: undefined });
-      if (!stillUp) {
-        // The remote is gone — there's nothing to sync against anymore.
-        try { s.liveSync?.dispose(); } catch { /* ignore */ }
-        sessionStore.update(sessionId, { liveSync: undefined });
-      } else if (!gotAccessUrl) {
+      sessionStore.update(sessionId, { status: "ready", proc: undefined });
+      if (!gotAccessUrl) {
         // Best-effort: fetch the real web URL via the SDK since it wasn't in
         // the CLI output. Non-blocking — the session is already "ready".
         const endpoint = extractWebEndpoint(opts.scriptContent);

@@ -9,33 +9,19 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from m_gpux.core.console import console
+from m_gpux.core.gpus import AVAILABLE_CPUS, AVAILABLE_GPUS, ask_gpu_count
+from m_gpux.core.ignore import to_recursive_ignore
 from m_gpux.core.plugin import PluginBase
+from m_gpux.core.profiles import activate_profile, select_profile
 from m_gpux.core.runner import execute_modal_temp_script
 from m_gpux.core.state import delete_preset, get_preset, list_presets, save_preset
-from m_gpux.plugins.hub.plugin import (
-    AVAILABLE_CPUS,
-    AVAILABLE_GPUS,
-    BASH_SCRIPT,
-    JUPYTER_SCRIPT,
-    _BASHRC,
-    _STARSHIP_TOML,
-    _TMUX_CONF,
-    _TTYD_FLAGS,
-    _activate_profile,
-    _b64,
-    _select_profile,
-    _session_metadata,
-    _workspace_volume_name,
-)
-from m_gpux.core.gpus import ask_gpu_count
 from m_gpux.core.ui import arrow_select
-from m_gpux.core.ignore import to_recursive_ignore
+from m_gpux.plugins.hub.plugin import JUPYTER_SCRIPT, _session_metadata, _workspace_volume_name
 
 app = typer.Typer(no_args_is_help=True)
 
 
-def _script_from_preset(preset: dict, local_dir: str) -> tuple[str, str, str]:
-    action = str(preset.get("action", "bash"))
+def _script_from_preset(preset: dict, local_dir: str) -> tuple[str, str]:
     compute_spec = str(preset.get("compute_spec", "cpu=4, memory=2048"))
     python_version = str(preset.get("python_version", "3.12"))
     pip_section = str(preset.get("pip_section", ""))
@@ -43,53 +29,50 @@ def _script_from_preset(preset: dict, local_dir: str) -> tuple[str, str, str]:
     local_dir_escaped = os.path.abspath(local_dir).replace("\\", "/")
     workspace_volume = _workspace_volume_name(local_dir)
 
-    if action == "jupyter":
-        template = JUPYTER_SCRIPT
-        app_name = "m-gpux-jupyter"
-    else:
-        template = BASH_SCRIPT
-        app_name = "m-gpux-shell"
-
     script = (
-        template.replace("{compute_spec}", compute_spec)
+        JUPYTER_SCRIPT.replace("{compute_spec}", compute_spec)
         .replace("{python_version}", python_version)
         .replace("{local_dir}", local_dir_escaped)
         .replace("{workspace_volume}", workspace_volume)
         .replace("{exclude_patterns}", repr(to_recursive_ignore(exclude_patterns)))
         .replace("{pip_section}", pip_section)
-        .replace("{bashrc_b64}", _b64(_BASHRC))
-        .replace("{tmux_b64}", _b64(_TMUX_CONF))
-        .replace("{starship_b64}", _b64(_STARSHIP_TOML))
-        .replace("{ttyd_flags}", repr(_TTYD_FLAGS))
+        .replace("{min_containers}", "0")
+        .replace("{scaledown_window}", "60 * MINUTE")
     )
-    return script, workspace_volume, app_name
+    return script, workspace_volume
 
 
-def run_preset_by_name(name: str, *, kind: str | None = None) -> None:
+@app.command("run")
+def run_command(name: str) -> None:
+    """Run a saved Jupyter preset in the current workspace."""
     preset = get_preset(name)
     if not preset:
         console.print(f"[red]Preset not found:[/red] {name}")
         raise typer.Exit(1)
+    if preset.get("action") != "jupyter":
+        console.print(
+            "[red]This preset uses a removed workflow. Create a Jupyter preset with m-gpux preset create.[/red]"
+        )
+        raise typer.Exit(1)
     profile = preset.get("profile")
-    if profile and not _activate_profile(str(profile)):
+    if profile and not activate_profile(str(profile)):
         raise typer.Exit(1)
     local_dir = "."
-    script, workspace_volume, app_name = _script_from_preset(preset, local_dir)
+    script, workspace_volume = _script_from_preset(preset, local_dir)
     compute_label = str(preset.get("compute_label", "compute"))
     python_version = str(preset.get("python_version", "3.12"))
-    action = str(preset.get("action", "bash"))
     execute_modal_temp_script(
         script,
-        f"{action} preset '{name}' on {compute_label}",
-        detach=True,
+        f"Jupyter preset '{name}' on {compute_label}",
+        deploy=True,
         session_metadata=_session_metadata(
-            kind=kind or action,
+            kind="jupyter",
             profile=str(profile or ""),
             compute_label=compute_label,
             python_version=python_version,
             workspace_volume=workspace_volume,
             local_dir=local_dir,
-            app_name=app_name,
+            app_name="m-gpux-jupyter",
             preset=name,
         ),
     )
@@ -132,16 +115,9 @@ def show_command(name: str) -> None:
 
 @app.command("create")
 def create_command() -> None:
-    """Create a workload preset interactively."""
+    """Create a Jupyter preset interactively."""
     name = Prompt.ask("Preset name")
-    profile = _select_profile() or ""
-    action_idx = arrow_select(
-        [("bash", "Remote dev shell"), ("jupyter", "Jupyter Lab dev session")],
-        title="Preset action",
-        default=0,
-    )
-    action = "bash" if action_idx == 0 else "jupyter"
-
+    profile = select_profile() or ""
     compute_idx = arrow_select(
         [("GPU", "GPU acceleration"), ("CPU", "CPU-only")],
         title="Compute type",
@@ -176,7 +152,7 @@ def create_command() -> None:
     save_preset(
         name,
         {
-            "action": action,
+            "action": "jupyter",
             "profile": profile,
             "compute_spec": compute_spec,
             "compute_label": compute_label,
@@ -186,12 +162,6 @@ def create_command() -> None:
         },
     )
     console.print(f"[green]Saved preset:[/green] [bold]{name}[/bold]")
-
-
-@app.command("run")
-def run_command(name: str) -> None:
-    """Run a saved preset in the current workspace."""
-    run_preset_by_name(name)
 
 
 @app.command("delete")
@@ -205,7 +175,7 @@ def delete_command(name: str) -> None:
 
 class PresetPlugin(PluginBase):
     name = "preset"
-    help = "Save and rerun common workload presets."
+    help = "Save and rerun Jupyter presets."
     rich_help_panel = "Workspace"
 
     def register(self, root_app):

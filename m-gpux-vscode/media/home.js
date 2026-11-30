@@ -57,8 +57,8 @@
   const ACTIVE = new Set(["starting", "ready", "idle", "stopping"]);
 
   const LAUNCH = [
-    ["GPU Hub", "rocket", "mgpux.openHub", "Jupyter, scripts, web bash or vLLM on any GPU", true],
-    ["Projects", "beaker", "mgpux.projects", "mgpux.toml tasks: run, sweep, history"],
+    ["GPU Hub", "rocket", "mgpux.openHub", "JupyterLab or vLLM on Modal", true],
+    ["Projects", "beaker", "mgpux.projects", "Run mgpux.toml tasks and view history"],
     ["Anywhere", "route", "mgpux.runAnywhere", "Free Kaggle quota, then Colab, then Modal credit"],
     ["Dev Box", "vm", "mgpux.devUp", "GPU sandbox with SSH and snapshots"],
     ["Serve LLM", "server", "mgpux.serveDeploy", "OpenAI-compatible endpoint from a HF model"],
@@ -69,18 +69,14 @@
     ["Secrets & sync", "Same Secrets and images on every workspace", "key", "mgpux.syncWorkspaces"],
     ["Volumes", "Browse and download Modal Volumes", "database", "mgpux.browseVolumes"],
     ["Notifications", "Discord, Slack, Telegram, ntfy alerts", "bell", "mgpux.notifications"],
-    ["Host app", "Deploy ASGI / WSGI / static sites", "globe", "mgpux.hostApp"],
-    ["Compose", "docker-compose services on Modal", "package", "mgpux.composeUp"],
     ["Manage dev box", "Open, pause, resume, sync or delete", "remote", "mgpux.devManage"],
     ["LLM endpoints", "Warm up, logs, restart, stop", "server", "mgpux.manageServe"],
     ["API keys", "Create and revoke serve keys", "key", "mgpux.serveKeysList"],
     ["Compute gateway", "Async API for CPU/GPU jobs", "gateway", "mgpux.manageGateway"],
-    ["Compose sandbox", "Isolated sandboxes per service", "layers", "mgpux.composeSandbox"],
     ["Budgets", "Monthly limits per account", "shield", "mgpux.manageBudgets"],
     ["Billing reports", "Usage table, cycle summary, GPU rates", "table", "mgpux.billingReports"],
     ["Images", "Build and publish prebuilt images", "package", "mgpux.manageImages"],
     ["Kaggle & Colab", "Quota, kernels and runtimes", "cloud", "mgpux.otherClouds"],
-    ["Probe hardware", "GPU, CPU and RAM metrics", "pulse", "mgpux.loadProbe"],
     ["CLI menu", "Every m-gpux command", "command", "mgpux.openCliMenu"],
     ["Stop all apps", "On the active account", "power", "mgpux.stopAll", true],
   ];
@@ -261,7 +257,7 @@
     const project = state.project;
     if (!runs.length && !project) return null;
     const head = sectionHead("Runs", null,
-      iconBtn("beaker", "Projects: run, sweep, history", () => run("mgpux.projects")),
+      iconBtn("beaker", "Projects: run tasks and view history", () => run("mgpux.projects")),
       iconBtn("table", "Full run history", () => run("mgpux.showRun")));
     const hint = project
       ? h("div", { class: "project" }, icon("beaker", "ic-sm"),

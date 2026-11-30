@@ -20,7 +20,7 @@ export const DOC_TOPICS = [
       },
       {
         title: "Start working",
-        body: "A dev box uploads the current project to /workspace and gives you SSH, VS Code Remote and browser-shell access.",
+        body: "A dev box uploads the current project to /workspace and gives you SSH and VS Code Remote access.",
         code: "m-gpux dev up --name studio\nm-gpux dev code studio",
       },
     ],
@@ -74,46 +74,25 @@ export const DOC_TOPICS = [
     tip: "Use pause for normal daily shutdowns; use down only when the environment is no longer needed.",
   },
   {
-    id: "compose",
-    icon: "Layers3",
-    label: "Compose",
-    title: "Lift a Compose stack onto Modal",
-    summary: "Analyze services locally, review the generated topology, then choose a container, VM or Sandbox deployment path.",
-    time: "10 min",
+    id: "projects",
+    icon: "ClipboardList",
+    label: "Project tasks",
+    title: "Run a repeatable GPU task",
+    summary: "Configure commands, GPUs, dependencies, secrets and volumes in a file your team can share.",
+    time: "6 min",
     sections: [
       {
-        title: "Analyze before provisioning",
-        body: "The check command detects services, ports, commands, environment files and GPU reservations without creating cloud resources.",
-        code: "m-gpux compose check\nm-gpux compose sandbox check\nm-gpux compose vm check",
+        title: "Initialize and run",
+        body: "Create mgpux.toml from the current folder, then run the declared task on Modal.",
+        code: "m-gpux init\nm-gpux up",
       },
       {
-        title: "Deploy and sync",
-        body: "Use the default mode for common stacks, Sandbox mode for isolated services, or VM mode for heavier Docker behavior.",
-        code: "m-gpux compose up\nm-gpux compose sandbox up\nm-gpux compose sync",
+        title: "Review results",
+        body: "Read run status and estimated cost in the history, or pass --download to up to retrieve task outputs.",
+        code: "m-gpux runs list\nm-gpux runs show <run-id>",
       },
     ],
-    tip: "Keep docker-compose.yml as the source of truth and run `compose check` after structural changes.",
-  },
-  {
-    id: "hosting",
-    icon: "Globe2",
-    label: "Web hosting",
-    title: "Deploy an app with a persistent URL",
-    summary: "Host ASGI, WSGI or static output with generated Modal code, rolling updates and scale-to-zero defaults.",
-    time: "7 min",
-    sections: [
-      {
-        title: "Choose the application type",
-        body: "Point Python apps at module:variable entry points, or give static hosting a built asset directory.",
-        code: "m-gpux host asgi --entry main:app\nm-gpux host wsgi --entry app:app\nm-gpux host static --dir ./dist",
-      },
-      {
-        title: "Control deployment behavior",
-        body: "Deploy mode keeps the URL available until the app is stopped. Rolling strategy replaces it without intentional downtime.",
-        code: "m-gpux host static --dir ./dist --strategy rolling",
-      },
-    ],
-    tip: "Choose auto-scale to 0 for documentation and landing pages; the first request after idle may have a short cold start.",
+    tip: "Commit mgpux.toml to share the same task configuration with teammates and CI.",
   },
   {
     id: "serving",
@@ -141,7 +120,7 @@ export const DOC_TOPICS = [
     icon: "Blocks",
     label: "VS Code",
     title: "Operate Modal without leaving the editor",
-    summary: "The extension manages accounts, dev boxes, sessions, Compose, hosting and billing through native VS Code surfaces.",
+    summary: "The extension manages accounts, dev boxes, project tasks, sessions and billing through native VS Code surfaces.",
     time: "6 min",
     sections: [
       {
@@ -203,7 +182,7 @@ export const DOC_TOPICS = [
 
 export const DOC_REQUIREMENTS = [
   "Python 3.10+",
-  "Modal 1.5.4+",
+  "Modal 1.6.4+",
   "A Modal API token",
   "VS Code 1.85+ for the extension",
 ];

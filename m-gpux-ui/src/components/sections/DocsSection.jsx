@@ -9,10 +9,9 @@ import {
   CheckCircle2,
   ChevronDown,
   Clipboard,
+  ClipboardList,
   Command,
-  Globe2,
   History,
-  Layers3,
   Rocket,
   Search,
   Server,
@@ -21,11 +20,11 @@ import {
 } from "lucide-react";
 import { DOC_REQUIREMENTS, DOC_TOPICS } from "../../data/docs";
 
-const ICONS = { Blocks, Box, Globe2, History, Layers3, Rocket, Server, Users, WalletCards };
+const ICONS = { Blocks, Box, ClipboardList, History, Rocket, Server, Users, WalletCards };
 const FULL_DOCS = "https://puxhocdl.github.io/m-gpux/";
 const GROUPS = [
   { label: "Start here", ids: ["quickstart", "profiles"] },
-  { label: "Build & deploy", ids: ["devboxes", "compose", "hosting", "serving"] },
+  { label: "Build & deploy", ids: ["devboxes", "projects", "serving"] },
   { label: "Integrations", ids: ["extension"] },
   { label: "Operations", ids: ["costs", "sessions"] },
 ];
@@ -139,7 +138,7 @@ export default function DocsSection() {
             <span className="text-white/35">/</span>
             <span>Docs</span>
           </a>
-          <span className="hidden rounded-md border border-white/15 bg-white/10 px-2 py-1 font-mono text-[9px] text-white/70 sm:inline">v3.0</span>
+          <span className="hidden rounded-md border border-white/15 bg-white/10 px-2 py-1 font-mono text-[9px] text-white/70 sm:inline">v3</span>
 
           <label className="ml-auto flex w-full max-w-sm items-center gap-2 rounded-lg border border-ink/10 bg-white px-3 py-2 text-sm shadow-soft focus-within:border-brand-300">
             <Search size={14} className="shrink-0 text-ink-faint" />
@@ -199,7 +198,7 @@ export default function DocsSection() {
           <h1 className="mt-5 max-w-3xl font-display text-5xl font-semibold leading-[1.04] tracking-[-0.02em] text-ink sm:text-6xl">{active.title}</h1>
           <p className="mt-6 max-w-3xl text-base leading-8 text-ink-muted sm:text-lg">{active.summary}</p>
           <div className="mt-5 flex items-center gap-3 text-xs text-ink-faint">
-            <span>{active.time} read</span><span>·</span><span>Updated for v3.0</span>
+            <span>{active.time} read</span>
           </div>
 
           <div className="mt-10 border-t border-ink/10 pt-10">

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import http.client
 import json
+import tempfile
 import threading
 import tomlkit
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -85,6 +87,38 @@ class DashboardServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         activate.assert_called_once_with("last hope 3")
 
+    def test_training_stop_requires_dashboard_token_and_post(self) -> None:
+        path = "/api/runs/20261115-103000-abcd1234/stop"
+        with mock.patch.object(data, "stop_training", return_value={"status": "stopping"}) as stop:
+            self.assertEqual(self.request("POST", path, token=None)[0], 401)
+            self.assertEqual(self.request("GET", path)[0], 405)
+            stop.assert_not_called()
+            status, _, raw = self.request("POST", path)
+            self.assertEqual((status, json.loads(raw)), (200, {"status": "stopping"}))
+            stop.assert_called_once_with("20261115-103000-abcd1234")
+
+    def test_training_stop_sends_a_request_for_the_saved_attempt(self) -> None:
+        from m_gpux.core import training
+
+        run_id = "20261115-103000-abcd1234"
+        route = f"/api/runs/{run_id}/stop"
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(training, "RUNS_DIR", Path(temp)):
+            with mock.patch.object(training, "TrainingHub") as hub:
+                self.assertEqual(self.request("POST", "/api/runs/invalid%2fid/stop")[0], 400)
+                self.assertEqual(self.request("POST", route)[0], 409)
+                hub.assert_not_called()
+                training.save(
+                    {
+                        "id": run_id,
+                        "kind": "training",
+                        "hub_repo": "me/private",
+                        "attempts": [{"id": "attempt-1", "status": "running"}],
+                    }
+                )
+                status, _, raw = self.request("POST", route)
+                self.assertEqual((status, json.loads(raw)), (200, {"id": run_id, "status": "stopping"}))
+                hub.return_value.stop.assert_called_once_with(run_id, "attempt-1")
+
 
 class DashboardDataTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -115,7 +149,7 @@ class DashboardDataTests(unittest.TestCase):
             "b": {"token_id": "ak-2", "token_secret": "as-2"},
         }
 
-        async def fetch(profile: str):
+        async def fetch(profile: str, _cycle):
             if profile == "b":
                 raise RuntimeError("Token not found")
             return {"workspace": "ws-a", "used": 7.5}
@@ -131,6 +165,67 @@ class DashboardDataTests(unittest.TestCase):
         rows = {row["name"]: row for row in result["accounts"]}
         self.assertEqual((rows["a"]["cap"], rows["a"]["spendable"], rows["a"]["active"]), (20.0, 12.5, True))
         self.assertEqual((rows["b"]["status"], rows["b"]["error"]), ("error", "Token not found"))
+
+    def test_accounts_refresh_cached_usage_on_utc_month_rollover(self) -> None:
+        oct_start = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        nov_start = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        with (
+            mock.patch.object(data, "profiles", return_value=[("work", True)]),
+            mock.patch.object(data, "load_budgets", return_value={}),
+            mock.patch.object(data, "utc_month_start", side_effect=[oct_start, nov_start]),
+            mock.patch.object(data, "_fetch_account", side_effect=[{"used": 28}, {"used": 4}]) as fetch,
+        ):
+            self.assertEqual(data.accounts()["accounts"][0]["used"], 28)
+            self.assertEqual(data.accounts()["accounts"][0]["used"], 4)
+        self.assertEqual(fetch.await_args_list, [mock.call("work", oct_start), mock.call("work", nov_start)])
+
+    def test_training_runs_expose_route_and_progress_but_omit_private_payloads(self) -> None:
+        run_id = "20261115-103000-abcd1234"
+        checkpoint = f"runs/{run_id}/checkpoints/attempt-1/checkpoint-45"
+        record = {
+            "id": run_id,
+            "kind": "training",
+            "project": "work",
+            "task": "train",
+            "status": "running",
+            "step": 52,
+            "max_steps": 100,
+            "checkpoint": checkpoint,
+            "estimated_cost": 0.35,
+            "hub_repo": "me/training-backup",
+            "root": "/home/person/PRIVATE_PATH",
+            "token": "hf_SECRET",
+            "route": [{"backend": "modal", "account": "work", "gpu": "A100-80GB", "token": "hf_SECRET"}],
+            "attempts": [
+                {
+                    "backend": "modal",
+                    "account": "work",
+                    "gpu": "A100-80GB",
+                    "status": "running",
+                    "step": 52,
+                    "observed_step": 54,
+                    "metrics": {"loss": 0.62, "eval_loss": "hf_SECRET", "PRIVATE_PATH": 13},
+                    "checkpoint": checkpoint,
+                    "handle": "PRIVATE_HANDLE",
+                    "reason": "/home/person/PRIVATE_PATH",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            runs_dir = Path(temp) / "runs"
+            runs_dir.mkdir()
+            (runs_dir / f"{run_id}.json").write_text(json.dumps(record), encoding="utf-8")
+            with mock.patch("m_gpux.core.state.STATE_DIR", Path(temp)):
+                result = data.runs()["runs"][0]
+        self.assertEqual(result["route"], [{"backend": "modal", "account": "work", "gpu": "A100-80GB"}])
+        self.assertEqual(result["attempts"][0]["step"], 52)
+        self.assertEqual(result["attempts"][0]["metrics"], {"loss": 0.62})
+        self.assertEqual(result["checkpoint"], "checkpoint-45")
+        self.assertEqual(result["step"], 52)
+        self.assertEqual(result["observed_step"], 54)
+        self.assertEqual(result["cost_estimate"], 0.35)
+        self.assertNotIn("PRIVATE_", json.dumps(result))
+        self.assertNotIn("hf_SECRET", json.dumps(result))
 
     def test_sdk_work_from_many_threads_shares_one_loop(self) -> None:
         # Two request threads each running their own event loop made Modal's

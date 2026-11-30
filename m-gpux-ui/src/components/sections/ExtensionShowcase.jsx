@@ -34,7 +34,7 @@ function ExtensionWindow() {
   const quickActions = [
     [Cpu, "GPU Hub"],
     [Box, "Dev Box"],
-    [Layers3, "Compose"],
+    [Layers3, "Projects"],
     [Server, "Serve"],
   ];
   return (
@@ -111,8 +111,8 @@ function ExtensionWindow() {
                 <TerminalSquare size={12} /> CLI SETUP
               </div>
               <div className="space-y-3 p-4 font-mono text-[10px]">
-                <div className="flex items-center justify-between text-[#ccc]"><span>m-gpux</span><span className="text-[#89d185]">3.0.0 ✓</span></div>
-                <div className="flex items-center justify-between text-[#ccc]"><span>modal</span><span className="text-[#89d185]">1.5.5 ✓</span></div>
+                <div className="flex items-center justify-between text-[#ccc]"><span>m-gpux</span><span className="text-[#89d185]">ready ✓</span></div>
+                <div className="flex items-center justify-between text-[#ccc]"><span>modal</span><span className="text-[#89d185]">ready ✓</span></div>
                 <div className="h-px bg-[#393939]" />
                 <p className="text-[#777]">scope: extension global storage</p>
               </div>
@@ -144,7 +144,7 @@ export default function ExtensionShowcase() {
     <section id="extension" className="relative scroll-mt-24 py-20 sm:py-28">
       <div className="container-px grid items-center gap-12 lg:grid-cols-[.82fr_1.18fr] xl:gap-20">
         <ScrollReveal>
-          <span className="section-kicker">VS Code extension · v3.0</span>
+          <span className="section-kicker">VS Code extension</span>
           <h2 className="mt-5 max-w-xl font-display text-4xl font-semibold leading-[1.08] tracking-[-0.025em] text-ink sm:text-5xl">
             <SplitText text="Your Modal control room," />
             <span className="block text-brand-600">inside the editor.</span>

@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "m-gpux"
-version = "3.2.0"
+version = "4.1.0"
 description = "Professional CLI toolkit for Modal GPU workflows, account management, and billing visibility"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,11 +26,12 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence"
 ]
 dependencies = [
-    "modal>=1.5.4",
-    "typer>=0.12.0",
-    "rich>=13.0.0",
-    "tomlkit>=0.12.0",
-    "pyyaml>=6.0.2"
+    "modal>=1.6.4",
+    "huggingface-hub>=0.36.0,<2",
+    "typer>=0.29.1; python_version < '3.11'",
+    "typer>=0.29.3; python_version >= '3.11'",
+    "rich>=15.0.0",
+    "tomlkit>=0.15.3"
 ]
 
 [project.urls]
@@ -41,6 +42,7 @@ Issues = "https://github.com/PuxHocDL/m-gpux/issues"
 
 [project.scripts]
 m-gpux = "m_gpux.main:app"
+m-gpux-mcp = "m_gpux.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["m_gpux*"]
@@ -57,14 +59,11 @@ account = "m_gpux.plugins.account.plugin:AccountPlugin"
 billing = "m_gpux.plugins.billing.plugin:BillingPlugin"
 budget = "m_gpux.plugins.budget.plugin:BudgetPlugin"
 colab = "m_gpux.plugins.colab.plugin:ColabPlugin"
-compose = "m_gpux.plugins.compose.plugin:ComposePlugin"
 dev = "m_gpux.plugins.dev.plugin:DevPlugin"
 gateway = "m_gpux.plugins.gateway.plugin:GatewayPlugin"
 hub = "m_gpux.plugins.hub.plugin:HubPlugin"
 image = "m_gpux.plugins.image.plugin:ImagePlugin"
-host = "m_gpux.plugins.host.plugin:HostPlugin"
 kaggle = "m_gpux.plugins.kaggle.plugin:KagglePlugin"
-load = "m_gpux.plugins.load.plugin:LoadPlugin"
 notify = "m_gpux.plugins.notify.plugin:NotifyPlugin"
 preset = "m_gpux.plugins.preset.plugin:PresetPlugin"
 project = "m_gpux.plugins.project.plugin:ProjectPlugin"
@@ -77,15 +76,19 @@ ui = "m_gpux.plugins.ui.plugin:UIPlugin"
 volume = "m_gpux.plugins.volume.plugin:VolumePlugin"
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
 dev = [
-    "build>=1.2.2",
-    "ruff>=0.8.0",
-    "twine>=5.1.1"
+    "build>=1.6.1",
+    "pyyaml>=6.0.4",
+    "ruff>=0.17.6",
+    "twine>=6.2.0"
 ]
 
 docs = [
     "mkdocs>=1.6.1",
-    "mkdocs-material>=9.7.6"
+    "mkdocs-material>=9.7.7; python_version < '3.11'",
+    "mkdocs-material>=9.8.2; python_version >= '3.11'"
 ]
 
 [tool.ruff]

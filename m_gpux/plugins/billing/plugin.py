@@ -1,3 +1,4 @@
+import re
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -45,24 +46,34 @@ def _credentials(doc, profile: str) -> Optional[tuple[str, str]]:
 
 @app.command("usage", help="Check workspace usage cost for the customized period.", rich_help_panel="Cloud Finance")
 def check_usage(
-    days: int = typer.Option(30, help="Number of days to check usage for"),
+    days: Optional[int] = typer.Option(None, min=1, help="Look back N days instead of using the current UTC month"),
     account: str = typer.Option(None, "--account", "-a", help="Specific account profile to check"),
     all_accounts: bool = typer.Option(False, "--all", help="Check all configured profiles"),
     resources: bool = typer.Option(
         False, "--resources", "-r", help="Break cost down by resource (CPU, memory, each GPU type)"
     ),
+    compute_only: bool = typer.Option(False, "--compute-only", help="Show CPU, memory and GPU charges only"),
 ):
     """Aggregate billing reports. Support querying across all local Modal profiles."""
-    from m_gpux.core.billing import billing_report
+    from m_gpux.core.billing import billing_report, utc_month_start
+    from m_gpux.core.gpus import GPU_VRAM_GB
     from m_gpux.core.profiles import load_config
 
     doc = load_config()
     targets = _resolve_targets(doc, account, all_accounts)
 
-    console.print(f"\n[cyan]Fetching billing report for the last {days} days...[/cyan]")
-    start_time = datetime.now(timezone.utc) - timedelta(days=days)
-
-    table = Table(title=f"Workspace Usage (Last {days} Days)")
+    now = datetime.now(timezone.utc)
+    if days is None:
+        start_time = utc_month_start(now)
+        period = f"{start_time:%Y-%m} UTC"
+        resolution = "h"
+    else:
+        start_time = now - timedelta(days=days)
+        period = f"Last {days} Days (UTC)"
+        resolution = "d"
+    kind = "Compute Usage" if compute_only else "Workspace Usage"
+    console.print(f"\n[cyan]Fetching {kind.lower()} for {period}...[/cyan]")
+    table = Table(title=f"{kind} ({period})")
     table.add_column("Account", style="magenta")
     table.add_column("Environment", style="cyan")
     table.add_column("Description", style="white")
@@ -70,28 +81,47 @@ def check_usage(
 
     global_total = 0.0
     resource_totals: dict[str, float] = {}
+    gpu_names = {re.sub(r"[^a-z0-9]", "", name.lower()) for name in GPU_VRAM_GB} | {"a10g"}
+    fetched = 0
 
     for p in targets:
         creds = _credentials(doc, p)
         if creds is None:
             continue
         try:
-            rows = billing_report(*creds, start=start_time)
+            rows = billing_report(*creds, start=start_time, end=now, resolution=resolution)
+            if compute_only and any(r["cost"] and not r["cost_by_resource"] for r in rows):
+                raise ValueError("Modal did not return a resource breakdown for all charges.")
         except Exception as e:
             console.print(f"[yellow]Warning: Could not fetch billing for '{p}': {e}[/yellow]")
             continue
 
+        fetched += 1
         per_app: dict[tuple[str, str], float] = {}
         for r in rows:
             key = (r["environment_name"] or "Unknown", r["description"])
-            per_app[key] = per_app.get(key, 0.0) + r["cost"]
-            global_total += r["cost"]
-            for res, cost in r["cost_by_resource"].items():
+            by_resource = r["cost_by_resource"]
+            cost = r["cost"]
+            if compute_only:
+                by_resource = {
+                    name: amount
+                    for name, amount in by_resource.items()
+                    if re.sub(r"[^a-z0-9]", "", name.lower()) in gpu_names
+                    or name.strip().lower().startswith(("cpu", "memory", "gpu"))
+                }
+                cost = sum(by_resource.values())
+            per_app[key] = per_app.get(key, 0.0) + cost
+            global_total += cost
+            for res, cost in by_resource.items():
                 resource_totals[res] = resource_totals.get(res, 0.0) + cost
 
         for (env, desc), cost in sorted(per_app.items(), key=lambda x: x[1], reverse=True):
             if cost > 0:
                 table.add_row(p, env, desc, f"${cost:.4f}")
+
+    if not fetched:
+        console.print("[red]No billing reports available for the selected accounts.[/red]")
+        raise typer.Exit(1)
 
     console.print()
     console.print(table)
@@ -106,10 +136,9 @@ def check_usage(
                     res_table.add_row(res, f"${cost:.4f}")
             console.print(res_table)
         else:
-            console.print("[yellow]Per-resource breakdown needs modal>=1.5.1 (pip install -U modal).[/yellow]")
+            console.print("[dim]No resource charges in this report.[/dim]")
 
-    console.print(f"\n[bold green]Total Global Accumulated Cost: ${global_total:.4f}[/bold green]")
-    console.print("[dim]Note: Each Modal Starter Tier account provides $30/month in credits.[/dim]")
+    console.print(f"\n[bold green]Total metered cost: ${global_total:.4f}[/bold green]")
 
 
 @app.command(
@@ -203,7 +232,7 @@ def rates_command(
     cpu = Table(title="CPU & memory")
     cpu.add_column("Resource", style="cyan")
     cpu.add_column("Functions", justify="right")
-    cpu.add_column("Sandboxes (dev, compose sandbox)", justify="right")
+    cpu.add_column("Sandboxes (dev boxes)", justify="right")
     cpu.add_row("CPU core-hour", f"${rates['cpu_hour_cost']:.4f}", f"${rates['cpu_hour_cost_sandbox']:.4f}")
     cpu.add_row("GiB memory-hour", f"${rates['mem_gib_hour_cost']:.4f}", f"${rates['mem_gib_hour_cost_sandbox']:.4f}")
     console.print(cpu)

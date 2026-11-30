@@ -39,7 +39,7 @@ apps** adopts sessions started from the CLI or another window.
 
 | Command | What it does |
 | --- | --- |
-| **Projects (mgpux.toml)** | Create the file, run or sweep a task, open the run history ([Projects](projects.md)) |
+| **Projects (mgpux.toml)** | Create the file, run a task, open the run history ([Projects](projects.md)) |
 | **Run Script Anywhere** | Also on the Explorer context menu for `.py` files: Kaggle → Colab → Modal |
 | **Secrets & Images Sync** | Secret / image status and sync across every workspace ([Workspaces](workspaces.md)) |
 | **Browse Volumes** | Navigate any account's Volumes and download a file or folder into the workspace |

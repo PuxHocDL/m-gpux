@@ -33,7 +33,6 @@ m-gpux dev down               # delete the box
 | `dev pause [name]` | Snapshot the full filesystem, then stop the box |
 | `dev resume [name]` | Start again from the last snapshot |
 | `dev down [name]` | Stop the box and forget it |
-| `dev web` | The classic browser terminal (ttyd) dev container |
 
 `[name]` defaults to the box for the current folder, or the only box you have.
 
@@ -78,12 +77,3 @@ Sync skips the exclude patterns you chose at `dev up` (`.venv`, `node_modules`, 
 ## Cost
 
 Sandbox CPU and memory cost about 3× Function rates (`m-gpux billing rates` shows both); GPU prices are the same. The `dev up` picker shows the estimated $/hour for each choice, and `dev list` shows it for running boxes.
-
-## Classic mode
-
-The previous browser-terminal container (ttyd + Modal Volume + `msync`) is still available:
-
-```bash
-m-gpux dev web
-m-gpux dev --preset rl-a100    # presets run in classic mode
-```

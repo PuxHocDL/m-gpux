@@ -60,25 +60,13 @@ To make m-gpux use a specific Modal CLI, set `MGPUX_MODAL_CLI` to its path.
 
 ## Hub Issues
 
-### Script file does not exist
-
-Ensure you run `m-gpux hub` from the folder containing your script, or provide the correct filename when prompted. The hub looks in the current working directory.
-
 ### Hub session times out
 
 Modal has a configurable timeout (default 24 hours). For long-running sessions, you can edit the generated `modal_runner.py` and increase the `timeout` parameter before pressing Enter.
 
-### Web Bash terminal feels jittery
-
-The Web Bash shell is tuned for a VS Code-like experience: direct `bash`, a simple prompt, no default `tmux` wrapper, a longer `ttyd` WebSocket ping interval, and a 10,000-line browser scrollback. If you need detachable sessions, run `tmux` manually from inside the shell.
-
-### I cannot scroll in the Web Bash terminal
-
-Use the mouse wheel or trackpad inside the terminal area. The terminal keeps 10,000 lines of browser scrollback and uses smooth wheel scrolling. If you start `tmux`, scrolling changes to tmux copy-mode behavior; press `Ctrl+b` then `[` or use tmux mouse mode to browse older output.
-
 ### Files I create in Hub do not appear on my local machine
 
-Hub sessions mount `/workspace` on a Modal Volume. Changes are no longer committed on a timer — that re-uploaded large checkpoints every few seconds — so run `msync` inside the session (Jupyter: `!msync`) to push `/workspace` to the Volume before pulling it down; Modal also commits when the container exits. On each new launch, your current local workspace is copied into `/workspace` and overwrites files with the same relative path, so local code edits take effect without deleting remote-only outputs such as `experiments/`.
+Jupyter sessions mount `/workspace` on a Modal Volume. Run `!msync` in a notebook cell to commit files to the Volume before pulling them down. Modal also commits when the container exits. On each new launch, your current local workspace is copied into `/workspace` and overwrites files with the same relative path, so local code edits take effect without deleting remote-only outputs such as `experiments/`.
 
 Because detached Modal jobs cannot directly write back to your local disk, pull the saved workspace when you need it:
 
@@ -199,7 +187,7 @@ Fix: update credentials with `m-gpux account add` using the same profile name.
 
 ### How accurate is billing data?
 
-`m-gpux billing usage` queries the Modal API directly. The data matches what you see on [modal.com/usage](https://modal.com/usage).
+`m-gpux billing usage` queries Modal's metered charges for the current UTC month by default. The most recent hourly interval can be incomplete, and the report is before credits and adjustments. Use `m-gpux billing summary` to compare with your workspace's billed amount on [Modal](https://modal.com/settings/usage).
 
 ---
 

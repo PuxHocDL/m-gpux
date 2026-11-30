@@ -764,7 +764,7 @@ function volumesView(ctx) {
     errorBanner(raw?.errors),
     h("div", { class: "kpis" },
       kpi({ label: "Volumes", glyph: "volumes", value: raw ? fmt.count(all.length) : "…", sub: `on ${accounts.size} account(s)` }),
-      kpi({ label: "Run outputs", glyph: "runs", value: raw ? fmt.count(all.filter((v) => /-outputs$/.test(v.name)).length) : "…", sub: "from m-gpux up / sweep" }),
+      kpi({ label: "Run outputs", glyph: "runs", value: raw ? fmt.count(all.filter((v) => /-outputs$/.test(v.name)).length) : "…", sub: "from project runs" }),
       kpi({ label: "Shared HF cache", glyph: "layers", value: raw ? `${cache}/${accounts.size}` : "…", sub: "accounts with m-gpux-hf-cache" })),
     card({
       title: "Volumes", flush: true,
@@ -786,6 +786,24 @@ function volumesView(ctx) {
 const costText = (v) => (v === null || v === undefined ? "—" : v > 0 && v < 0.001 ? "<$0.001" : fmt.money(v, v < 1 ? 3 : 2));
 
 const runState = (r) => ({ done: "succeeded", failed: "failed", running: "running", cancelled: "cancelled" }[r.status] || r.status);
+const isTraining = (r) => r.kind === "training";
+const activeTraining = (r) => isTraining(r) && (r.can_stop || ["launching", "running", "stopping"].includes(r.status));
+const resumableTraining = (r) => ["paused", "failed", "interrupted"].includes(r.status);
+const steps = new Intl.NumberFormat("en");
+const backendName = (backend) => ({ modal: "Modal", kaggle: "Kaggle", colab: "Colab" }[backend] || backend || "—");
+const trainingReason = (reason) => ({
+  time_limit: "Reached the segment time limit",
+  idle: "The GPU remained idle",
+  user_stop: "Stopped by request",
+  provider_ended: "The cloud session ended",
+  route_exhausted: "Reached the end of the configured route",
+  budget_limit: "The next segment would exceed the budget",
+  worker_failed: "The worker reported an error",
+  launch_rejected: "The provider rejected this segment",
+  coordinator_stopped: "The coordinator was interrupted",
+  stop_delivery_failed: "The stop request could not be delivered",
+  provider_status_unknown: "The last provider status could not be verified",
+}[reason]);
 
 function metricsText(result) {
   if (!result || typeof result !== "object") return "";
@@ -794,7 +812,100 @@ function metricsText(result) {
 
 const paramsText = (p) => Object.entries(p || {}).map(([k, v]) => `${k}=${v}`).join(", ") || "—";
 
+function trainingProgress(r) {
+  const step = [r.observed_step, r.step].filter((value) => Number.isSafeInteger(value) && value >= 0);
+  const current = step.length ? Math.max(...step) : null;
+  const target = Number.isSafeInteger(r.max_steps) && r.max_steps > 0 ? r.max_steps : null;
+  return h("div", { class: "training-progress" },
+    h("span", {}, current === null ? "Waiting for progress" : target ? `${steps.format(current)} / ${steps.format(target)} steps` : `${steps.format(current)} steps`),
+    target && h("progress", { value: current === null ? undefined : Math.min(current, target), max: target, "aria-label": "Training steps" }));
+}
+
+function trainingTarget(target) {
+  return h("div", { class: "training-target" }, h("strong", {}, backendName(target.backend)),
+    h("span", { class: "cell-sub" }, [target.account, target.gpu].filter(Boolean).join(" / ") || "—"));
+}
+
+function trainingDrawer(run) {
+  const content = h("div", { class: "stack" });
+  let current = run;
+  let stopRequested = false;
+  let stopping = false;
+
+  function draw(r) {
+    const latest = r.attempts.at(-1);
+    const showStop = r.can_stop || stopRequested;
+    content.replaceChildren(
+      h("section", { class: "training-detail" },
+        h("div", { class: "training-detail-top" }, statusPill(stopRequested ? "stopping" : r.status),
+          showStop && button(stopRequested ? "Stop requested" : "Stop after checkpoint", {
+            glyph: "stop", kind: "btn-danger", disabled: stopRequested || stopping,
+            onClick: async (e) => {
+              const trigger = e.currentTarget;
+              if (stopping || stopRequested) return;
+              stopping = true;
+              try {
+                const ok = await confirmDialog({
+                  title: "Stop after saving a checkpoint?",
+                  message: "The worker will finish a training step, save its state and then release the GPU. Progress can be resumed from the last confirmed checkpoint.",
+                  confirmLabel: "Request safe stop", danger: true,
+                });
+                if (!ok) return;
+                const result = await act(trigger, () => api(`/api/runs/${seg(r.id)}/stop`, { method: "POST" }),
+                  { success: "Safe stop requested", invalidate: ["runs"] });
+                if (result) {
+                  stopRequested = current.can_stop || current.status === "stopping";
+                  draw(current);
+                }
+              } finally {
+                stopping = false;
+                if (!stopRequested && !trigger.isConnected) draw(current);
+              }
+            },
+          })),
+        trainingProgress(r),
+        kv([["Last checkpoint", r.checkpoint || "Not saved yet"], [activeTraining(r) ? "Current target" : "Last target", latest ? trainingTarget(latest) : "—"],
+          ["Weights", r.weights_available ? "Saved" : undefined], ["Estimated cost", costText(r.cost_estimate)],
+          ["Budget limit", r.max_cost_usd != null ? costText(r.max_cost_usd) : undefined],
+          ["Pause when idle", r.idle_seconds > 0 ? `${r.idle_seconds / 60} min` : undefined],
+          ["Latest metrics", metricsText(latest?.metrics) || undefined], ["Started", fmt.date(r.started_at)],
+          ["Finished", r.finished_at ? fmt.date(r.finished_at) : undefined], ["Status detail", trainingReason(r.reason || latest?.reason)]])),
+      card({ title: "Routing order", flush: true, body: h("ol", { class: "training-route" }, r.route.map((target, index) => {
+        const active = activeTraining(r) && index === r.attempts.length - 1;
+        return h("li", { "aria-current": active ? "step" : undefined }, trainingTarget(target), active && h("span", { class: "pill" }, "Current"));
+      })) }),
+      card({ title: "Training segments", flush: true, body: r.attempts.length ? h("ol", { class: "training-attempts" },
+        r.attempts.map((attempt) => h("li", {},
+          h("div", { class: "training-detail-top" }, trainingTarget(attempt), statusPill(attempt.status)),
+          h("div", { class: "training-segment-meta" }, [
+            (attempt.observed_step ?? attempt.step) != null && `Step ${steps.format(attempt.observed_step ?? attempt.step)}`,
+            attempt.checkpoint,
+            attempt.ended_at ? `Ended ${fmt.date(attempt.ended_at)}` : attempt.started_at && `Started ${fmt.date(attempt.started_at)}`,
+            attempt.estimate != null && `Est. ${costText(attempt.estimate)}`,
+          ].filter(Boolean).join(" · ")),
+          trainingReason(attempt.reason) && h("div", { class: "cell-sub" }, trainingReason(attempt.reason)))))
+        : empty({ glyph: "runs", title: "No segments have started" }) }),
+      h("div", { class: "stack training-commands" },
+        resumableTraining(r) && cliHint(`m-gpux train resume ${r.id}`),
+        cliHint(`m-gpux runs show ${r.id}`)),
+    );
+  }
+
+  draw(run);
+  openDrawer({
+    kicker: `Training · ${run.id}`, title: `${run.project}/${run.task}`, body: content,
+    subscribe: () => store.subscribe(() => {
+      const next = store.peek("runs")?.data?.runs?.find((r) => r.id === run.id);
+      if (!next || JSON.stringify(next) === JSON.stringify(current)) return;
+      current = next;
+      stopRequested &&= next.can_stop || next.status === "stopping";
+      draw(next);
+    }),
+  });
+}
+
 function runDrawer(r) {
+  if (isTraining(r)) return trainingDrawer(r);
   const account = r.account && r.account !== "env" ? ` --account ${quoteArg(r.account)}` : "";
   openDrawer({
     kicker: `${r.kind} · ${r.id}`, title: `${r.project}/${r.task}`,
@@ -821,37 +932,44 @@ function runsView(ctx) {
   const st = stateFor("runs", { filter: "all" });
   const { node, raw } = resolve("runs", null, { lines: 5 });
   const all = raw?.runs || [];
-  const groups = { all, sweep: all.filter((r) => r.kind === "sweep"), up: all.filter((r) => r.kind !== "sweep"), failed: all.filter((r) => r.status === "failed") };
-  const rows = groups[st.filter] || all;
+  const failed = all.filter((r) => r.status === "failed");
+  const training = all.filter(isTraining);
+  const active = training.filter(activeTraining);
+  const rows = { training, failed }[st.filter] || all;
   const cost = all.reduce((t, r) => t + (r.cost_estimate || 0), 0);
   const seconds = all.reduce((t, r) => t + (r.compute_seconds || 0), 0);
-  const finished = all.filter((r) => r.status === "done" || r.status === "failed");
+  const finished = all.filter((r) => ["done", "completed", "failed"].includes(r.status));
   return [
-    pageHead("Runs", "Results of m-gpux up, sweep and run: per-job exit codes, timings, reported metrics and cost.", [
-      cliHint("m-gpux sweep train --grid lr=1e-4,3e-4"),
+    pageHead("Runs", "Follow training across GPU providers and review your project jobs.", [
+      cliHint("m-gpux up train"),
     ]),
     h("div", { class: "kpis" },
-      kpi({ label: "Runs", glyph: "runs", value: raw ? fmt.count(all.length) : "…", sub: `${groups.sweep.length} sweeps` }),
-      kpi({ label: "Success rate", glyph: "ok", value: finished.length ? fmt.pct(finished.filter((r) => r.status === "done").length / finished.length) : "—", sub: `${finished.length} finished` }),
+      kpi({ label: "Runs", glyph: "runs", value: raw ? fmt.count(all.length) : "…", sub: "project history" }),
+      kpi({ label: "Success rate", glyph: "ok", value: finished.length ? fmt.pct(finished.filter((r) => r.status !== "failed").length / finished.length) : "—", sub: `${finished.length} finished` }),
       kpi({ label: "Compute", glyph: "gauge", value: raw ? `${(seconds / 3600).toFixed(2)} h` : "…", sub: "across all jobs" }),
       kpi({ label: "Estimated cost", glyph: "wallet", value: raw ? costText(cost) : "…", sub: "from cached rates" })),
+    active.length > 0 && card({ title: "Active training", flush: true, body: h("ul", { class: "training-active" }, active.map((r) =>
+      h("li", {}, h("div", { class: "training-active-title" }, h("strong", {}, `${r.project}/${r.task}`), statusPill(r.status)),
+        trainingProgress(r), button("View run", { size: "btn-sm", title: `View ${r.project}/${r.task}`, onClick: () => runDrawer(r) })))) }),
     card({
       title: "Runs", flush: true,
       body: node || [
         h("div", { class: "toolbar" }, segmented([
-          { value: "all", label: "All", count: all.length }, { value: "sweep", label: "Sweeps", count: groups.sweep.length },
-          { value: "up", label: "Single", count: groups.up.length }, { value: "failed", label: "Failed", count: groups.failed.length },
+          { value: "all", label: "All", count: all.length }, { value: "training", label: "Training", count: training.length },
+          { value: "failed", label: "Failed", count: failed.length },
         ], st.filter, (v) => { st.filter = v; ctx.rerender(); })),
         table([
           { label: "Run", render: (r) => h("div", {}, h("strong", {}, `${r.project}/${r.task}`), h("div", { class: "cell-sub mono" }, r.id)) },
           { label: "Kind", render: (r) => h("span", { class: "chip" }, r.kind) },
           { label: "Status", render: (r) => statusPill(runState(r)) },
-          { label: "Jobs", className: "num", render: (r) => `${r.ok}/${r.jobs}` },
+          { label: "Progress", render: (r) => isTraining(r) ? trainingProgress(r) : `${r.ok}/${r.jobs} jobs` },
           { label: "Compute", render: (r) => r.gpu || "—" },
-          { label: "Best", render: (r) => (r.best ? h("span", { class: "mono" }, metricsText(r.best.result)) : h("span", { class: "muted" }, "—")) },
+          { label: "Result", render: (r) => h("span", { class: "mono" }, isTraining(r) ? r.checkpoint || "—" : metricsText((r.best || r.results[0])?.result) || "—") },
           { label: "Cost", className: "num", render: (r) => costText(r.cost_estimate) },
           { label: "Started", render: (r) => when(r.started_at) },
-        ], rows, { onRow: runDrawer, empty: empty({ glyph: "runs", title: "No runs yet", hint: "Declare tasks in mgpux.toml, then run or sweep them.", code: "m-gpux init" }) }),
+        ], rows, { onRow: runDrawer, empty: st.filter === "training"
+          ? empty({ glyph: "runs", title: "No training runs", code: "m-gpux train start --help" })
+          : empty({ glyph: "runs", title: st.filter === "failed" ? "No failed runs" : "No runs yet", code: st.filter === "all" ? "m-gpux init" : undefined }) }),
       ],
     }),
   ];

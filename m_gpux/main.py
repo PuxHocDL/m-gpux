@@ -118,13 +118,12 @@ def render_welcome(interactive: bool = False) -> None:
     quick_actions.add_row(
         "[bold yellow]m-gpux dev up[/bold yellow]", "GPU dev box for this folder: SSH / VS Code, pause & resume"
     )
-    quick_actions.add_row("[bold yellow]m-gpux hub[/bold yellow]", "Launch Jupyter, script runner, or web shell")
+    quick_actions.add_row("[bold yellow]m-gpux hub[/bold yellow]", "Launch JupyterLab or vLLM inference")
     quick_actions.add_row("[bold yellow]m-gpux sessions list[/bold yellow]", "See running/tracked Hub and dev sessions")
     quick_actions.add_row("[bold yellow]m-gpux preset list[/bold yellow]", "Save and rerun common workload presets")
     quick_actions.add_row("[bold yellow]m-gpux serve deploy[/bold yellow]", "Deploy LLM as OpenAI-compatible API")
     quick_actions.add_row("[bold yellow]m-gpux budget show[/bold yellow]", "Spend vs. monthly budget on every account")
     quick_actions.add_row("[bold yellow]m-gpux stop[/bold yellow]", "Stop running apps and release GPUs")
-    quick_actions.add_row("[bold yellow]m-gpux load probe[/bold yellow]", "Probe a GPU and display hardware metrics")
     quick_actions.add_row(
         "[bold yellow]m-gpux billing usage --all[/bold yellow]", "See total spend across configured accounts"
     )

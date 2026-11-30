@@ -1,0 +1,12 @@
+[training.smoke]
+entrypoint = "train.py:build_trainer"
+hub_repo = "your-user/private-training"
+max_steps = 100
+segment_minutes = 10
+checkpoint_minutes = 1
+checkpoint_grace_minutes = 5
+idle_minutes = 0
+max_cost_usd = 1
+route = [
+  { backend = "modal", account = "your-profile", gpu = "T4" },
+]

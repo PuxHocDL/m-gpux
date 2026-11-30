@@ -1,19 +1,18 @@
 # Workload Presets
 
-Presets let you save repeatable workload choices so you do not rebuild the same launch config every day.
+Presets save your Jupyter Lab launch settings so you can reuse them across sessions.
 
 ```bash
 m-gpux preset create
 m-gpux preset run rl-a100
 ```
 
-Hub and `m-gpux dev` also ask whether you want to save a preset after you configure a workload.
+The Hub also offers to save a preset after you configure a Jupyter Lab session.
 
 ## What A Preset Stores
 
 A preset can store:
 
-- action (`bash`, `dev`, `jupyter`, or `interactive`)
 - Modal profile
 - compute configuration
 - pip dependency setup
@@ -47,17 +46,3 @@ Run it from any project folder:
 ```bash
 m-gpux preset run rl-a100
 ```
-
-Run it through dev mode:
-
-```bash
-m-gpux dev --preset rl-a100
-```
-
-## Recommended Presets
-
-Useful presets to keep around:
-
-- `rl-a100` for reinforcement learning experiments
-- `debug-cpu` for cheap CPU-only debugging
-- `shell-h100` for short high-end GPU debugging

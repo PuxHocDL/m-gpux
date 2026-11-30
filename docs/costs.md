@@ -25,7 +25,7 @@ Every compute picker shows the estimated price per hour next to each option.
 
 ```bash
 m-gpux billing rates             # prices used for estimates
-m-gpux billing rates --refresh   # fetch live prices from Modal (modal>=1.5.4)
+m-gpux billing rates --refresh   # fetch live prices from Modal
 ```
 
 Live prices are cached in `~/.m-gpux/rates.json`. Without a cache, a built-in snapshot of Modal's list prices is used.
@@ -53,7 +53,8 @@ Budgets also change how accounts are picked:
 ## Billing reports
 
 ```bash
-m-gpux billing usage --all --resources   # per-app cost + breakdown by CPU / memory / GPU type
+m-gpux billing usage --all --resources   # metered usage for the current UTC month
+m-gpux billing usage --all --compute-only --resources  # CPU, memory and GPU charges only
 m-gpux billing summary --all             # metered vs. credits vs. billed, this month
 ```
 

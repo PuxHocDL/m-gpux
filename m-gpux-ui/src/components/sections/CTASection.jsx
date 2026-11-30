@@ -14,7 +14,7 @@ export default function CTASection() {
           <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-brand-300/20 blur-[100px]" />
           <div className="relative grid gap-10 lg:grid-cols-[.8fr_1.2fr] lg:items-end">
             <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-200">Start here / v3.0</p>
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-200">Start here</p>
               <h2 className="mt-4 max-w-xl font-display text-5xl font-semibold leading-[1.02] tracking-[-0.02em] sm:text-6xl">
                 Choose your surface. Keep the same state.
               </h2>

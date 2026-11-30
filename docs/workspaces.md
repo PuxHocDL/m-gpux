@@ -74,7 +74,6 @@ ntfy.sh or self-hosted) and **webhook** (any HTTPS endpoint; receives
 | Event | Sent by |
 | --- | --- |
 | `run.done`, `run.failed` | `m-gpux up` / `run` |
-| `sweep.done` | `m-gpux sweep`, with the best result |
 | `job.done`, `job.failed` | `gateway submit/result --wait`, and `notify watch` for unfinished jobs |
 | `app.stopped` | `notify watch`: a running m-gpux app disappeared |
 | `app.long_running` | `notify watch`: an app ran longer than `--long-running` (default 4h) |

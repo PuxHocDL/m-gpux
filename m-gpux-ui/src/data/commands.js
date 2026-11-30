@@ -18,7 +18,7 @@ export const COMMAND_GROUPS = [
     id: "hub",
     icon: "Cpu",
     title: "GPU Hub & Dev",
-    blurb: "Guided launcher for Jupyter, script runs, browser shells and vLLM — any GPU, any runtime.",
+    blurb: "Launch Jupyter Lab or vLLM with your chosen GPU and Python runtime.",
     commands: [
       { cmd: "m-gpux hub", desc: "Pick GPU + runtime + action, then launch" },
       { cmd: "m-gpux dev up", desc: "GPU dev box — SSH / VS Code Remote into /workspace" },
@@ -31,22 +31,23 @@ export const COMMAND_GROUPS = [
     id: "presets",
     icon: "Bookmark",
     title: "Presets",
-    blurb: "Save common workloads — GPU, runtime and action — then replay them hands-free.",
+    blurb: "Save GPU, runtime and dependency settings for Jupyter Lab.",
     commands: [
-      { cmd: "m-gpux preset create", desc: "Capture the current workload as a preset" },
+      { cmd: "m-gpux preset create", desc: "Create a Jupyter Lab preset" },
       { cmd: "m-gpux preset list", desc: "Browse saved presets" },
       { cmd: "m-gpux preset run <name>", desc: "Replay a preset on Modal" },
     ],
   },
   {
-    id: "host",
-    icon: "Globe",
-    title: "Web Hosting",
-    blurb: "Persistent Modal URLs for FastAPI, Starlette, Flask, Django and static sites.",
+    id: "projects",
+    icon: "Activity",
+    title: "Project Tasks",
+    blurb: "Keep task commands, compute and dependencies in mgpux.toml.",
     commands: [
-      { cmd: "m-gpux host asgi --entry main:app", desc: "Host an ASGI app (FastAPI / Starlette)" },
-      { cmd: "m-gpux host wsgi --entry app:app", desc: "Host a WSGI app (Flask / Django)" },
-      { cmd: "m-gpux host static --dir ./site", desc: "Host a static folder" },
+      { cmd: "m-gpux init", desc: "Create a task configuration for this folder" },
+      { cmd: "m-gpux up train", desc: "Run the declared task on Modal" },
+      { cmd: "m-gpux runs list", desc: "Review status, metrics and estimated cost" },
+      { cmd: "m-gpux run train.py --gpu T4", desc: "Choose an eligible Kaggle, Colab or Modal account" },
     ],
   },
   {
@@ -59,17 +60,6 @@ export const COMMAND_GROUPS = [
       { cmd: "m-gpux serve dashboard", desc: "Open the live metrics dashboard" },
       { cmd: "m-gpux serve keys create", desc: "Mint a bearer API key" },
       { cmd: "m-gpux serve logs", desc: "Tail endpoint logs" },
-    ],
-  },
-  {
-    id: "compose",
-    icon: "Container",
-    title: "Docker Compose",
-    blurb: "Analyze & deploy docker-compose on Modal — subprocess, VM and isolated Sandbox modes.",
-    commands: [
-      { cmd: "m-gpux compose check", desc: "Analyze services, ports, volumes & images" },
-      { cmd: "m-gpux compose up", desc: "Deploy supported services to a Modal app" },
-      { cmd: "m-gpux compose sandbox up", desc: "Run services as isolated Sandboxes" },
     ],
   },
   {
@@ -86,11 +76,10 @@ export const COMMAND_GROUPS = [
   {
     id: "images",
     icon: "Activity",
-    title: "Images & Hardware",
-    blurb: "Publish repeatable environments and inspect the exact hardware Modal assigned.",
+    title: "Images",
+    blurb: "Build and publish repeatable environments across workspaces.",
     commands: [
       { cmd: "m-gpux image build torch", desc: "Publish a prebuilt image for instant starts" },
-      { cmd: "m-gpux load probe", desc: "Probe a GPU & print hardware metrics" },
       { cmd: "m-gpux image list", desc: "Browse reusable images across profiles" },
     ],
   },

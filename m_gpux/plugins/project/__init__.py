@@ -1,1 +1,1 @@
-"""``mgpux.toml`` projects: init, up, sweep, run and runs."""
+"""``mgpux.toml`` projects: init, up, run and runs."""

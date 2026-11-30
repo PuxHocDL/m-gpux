@@ -158,7 +158,7 @@ API_KEY = "{api_key}"
 vllm_image = (
     modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.12")
     .entrypoint([])
-    .pip_install("vllm", "transformers", "hf-transfer", "httpx", "fastapi", "uvicorn[standard]")
+    .pip_install("vllm", "transformers", "hf-xet", "httpx", "fastapi", "uvicorn[standard]")
     .env(ENV_DICT_PLACEHOLDER)
 )
 
@@ -573,7 +573,7 @@ API_KEY = "{api_key}"
 
 cpu_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .pip_install("vllm", "transformers", "hf-transfer", "httpx", "fastapi", "uvicorn[standard]")
+    .pip_install("vllm", "transformers", "hf-xet", "httpx", "fastapi", "uvicorn[standard]")
     .env(ENV_DICT_PLACEHOLDER)
 )
 
@@ -864,10 +864,7 @@ def deploy(
         console.print("  [yellow]No HF token — downloads may be slower / rate-limited.[/yellow]")
 
     # ── Build script ──
-    if hf_token.strip():
-        env_dict = '{"HF_HUB_ENABLE_HF_TRANSFER": "1", "HF_TOKEN": "' + hf_token.strip() + '"}'
-    else:
-        env_dict = '{"HF_HUB_ENABLE_HF_TRANSFER": "1"}'
+    env_dict = repr({"HF_TOKEN": hf_token.strip()} if hf_token.strip() else {})
     volumes_dict = '{\n        "/root/.cache/huggingface": hf_cache,\n        "/root/.cache/vllm": vllm_cache,\n    }'
 
     # ── Model-specific vLLM args (reasoning/tool parsers) ──

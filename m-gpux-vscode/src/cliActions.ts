@@ -1,7 +1,7 @@
 // UI for the CLI workflows that had no extension surface: budgets, billing
 // reports, images, LLM endpoint operations, and the interactive CLI menu.
 // Long-running or table-heavy commands run in an integrated terminal (same as
-// devActions / composeActions); quick state changes run captured so the
+// devActions / workspaceTools); quick state changes run captured so the
 // sidebar can refresh and the user gets a notification.
 import * as vscode from "vscode";
 import * as fs from "fs";
@@ -130,7 +130,8 @@ export async function manageBudgets(onChanged: () => void): Promise<void> {
 
 export async function billingReports(): Promise<void> {
   const action = await pick("M-GPUX Billing", [
-    { label: "$(table) Usage — all accounts", description: "Cost per account for the last 30 days", value: "usage --all" },
+    { label: "$(table) Usage — all accounts", description: "Workspace cost for the current UTC month", value: "usage --all" },
+    { label: "$(vm) Compute usage — all accounts", description: "CPU, memory and GPU charges this month", value: "usage --all --compute-only" },
     { label: "$(checklist) Summary", description: "Metered vs. billed for this cycle, per account", value: "summary --all" },
     { label: "$(tag) GPU & CPU rates", description: "Current price per GPU, CPU core and GiB", value: "rates" },
     { label: "$(link-external) Open Modal usage page", description: "In your browser", value: "open" },

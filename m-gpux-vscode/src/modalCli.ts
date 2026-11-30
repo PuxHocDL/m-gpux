@@ -1,7 +1,7 @@
 // Thin wrappers around the `modal` and `m-gpux` CLIs. The extension
 // shells out for ground-truth state (app list, profile activate) and to
 // reuse CLI features that would be costly to re-implement in TypeScript
-// (compose, preset).
+// (projects, presets).
 export { hasMgpuxCli, ensureMgpuxCli } from "./cliBootstrap";
 import { resolvePython } from "./pythonResolver";
 

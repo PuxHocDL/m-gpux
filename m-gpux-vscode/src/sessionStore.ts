@@ -31,7 +31,7 @@ export interface Session {
   // (the spawn handle is therefore unavailable).
   restored?: boolean;
   // Name of the Modal Volume mounted at /workspace inside the container.
-  // Present for hub / preset / interactive sessions; the live-sync driver
+  // Present for Jupyter and older interactive sessions; the live-sync driver
   // uses it to push local edits into the running session.
   workspaceVolume?: string;
   // Disposable that tears down the live-sync watcher when the session

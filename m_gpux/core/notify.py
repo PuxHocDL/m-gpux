@@ -28,7 +28,6 @@ TIMEOUT = 10
 EVENTS: dict[str, str] = {
     "run.done": "An `m-gpux up` / `run` job finished",
     "run.failed": "An `m-gpux up` / `run` job failed",
-    "sweep.done": "A sweep finished (with its best result)",
     "job.done": "A gateway job finished",
     "job.failed": "A gateway job failed or expired",
     "app.stopped": "A running m-gpux app stopped (watch)",
