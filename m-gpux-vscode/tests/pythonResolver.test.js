@@ -2,22 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const Module = require("node:module");
 const { execFileSync } = require("node:child_process");
 const { test } = require("node:test");
-const ts = require("typescript");
-
-function loadSource(name, overrides) {
-  const filename = path.resolve(__dirname, "../src", `${name}.ts`);
-  const loaded = new Module(filename, module);
-  loaded.filename = filename;
-  loaded.paths = module.paths;
-  loaded.require = (id) => Object.hasOwn(overrides, id) ? overrides[id] : require(id);
-  loaded._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 },
-  }).outputText, filename);
-  return loaded.exports;
-}
+const { loadSource } = require("./helpers");
 
 function resolver(configured, interpreters) {
   return loadSource("pythonResolver", {
@@ -82,32 +69,23 @@ test("probing ignores workspace modules that shadow installed packages", async (
   }
 });
 
-test("launch stops before creating a session when CLI setup is cancelled or incomplete", async (t) => {
-  for (const installed of [false, true]) {
-    await t.test(`setup returned ${installed}`, async () => {
-      let setupCalls = 0;
-      const errors = [];
-      const { launchModalScript } = loadSource("sessionLauncher", {
-        vscode: { window: { showErrorMessage: (message) => errors.push(message) } },
-        fs: { writeFileSync: () => assert.fail("must not write a runner without Modal") },
-        "./sessionStore": {},
-        "./modalCli": {},
-        "./liveSync": {},
-        "./config": {},
-        "./pythonResolver": { resolvePython: async () => ({ hasModal: false }) },
-        "./cliBootstrap": { ensureMgpuxCli: async () => { setupCalls++; return installed; } },
-      });
-      await launchModalScript({ cwd: "missing-workspace", scriptContent: "", preview: false });
-      assert.equal(setupCalls, 1);
-      assert.equal(errors.length, installed ? 1 : 0);
-      if (installed) { assert.match(errors[0], /Modal.*mgpux\.pythonPath/); }
-    });
-  }
+test("launch stops before creating a session when shared setup is cancelled or incomplete", async () => {
+  let setupCalls = 0;
+  const { launchModalScript } = loadSource("sessionLauncher", {
+    vscode: {},
+    fs: { writeFileSync: () => assert.fail("must not write a runner without Modal") },
+    "./sessionStore": {},
+    "./modalCli": {},
+    "./liveSync": {},
+    "./config": {},
+    "./cliBootstrap": { ensureModalPython: async () => { setupCalls++; return undefined; } },
+  });
+  await launchModalScript({ cwd: "missing-workspace", scriptContent: "", preview: false });
+  assert.equal(setupCalls, 1);
 });
 
-test("launch refreshes Python discovery after setup before continuing to preview", async () => {
+test("launch continues to preview after shared setup succeeds", async () => {
   let written = "";
-  let setupDone = false;
   const { launchModalScript } = loadSource("sessionLauncher", {
     vscode: {
       workspace: { openTextDocument: async () => ({}) },
@@ -118,8 +96,7 @@ test("launch refreshes Python discovery after setup before continuing to preview
     "./modalCli": {},
     "./liveSync": {},
     "./config": {},
-    "./pythonResolver": { resolvePython: async (force) => ({ hasModal: setupDone && force === true }) },
-    "./cliBootstrap": { ensureMgpuxCli: async () => { setupDone = true; return true; } },
+    "./cliBootstrap": { ensureModalPython: async () => ({ hasModal: true }) },
   });
   await launchModalScript({ cwd: "workspace", scriptContent: "# runner", kind: "jupyter", computeLabel: "CPU" });
   assert.equal(written, "# runner");

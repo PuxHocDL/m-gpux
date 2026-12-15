@@ -11,6 +11,7 @@ import { parse } from "smol-toml";
 import { runCliInTerminal } from "./cliActions";
 import { loadProfiles } from "./config";
 import { runModal } from "./modalCli";
+import { ensureModalPython } from "./cliBootstrap";
 
 const STATE_DIR = path.join(os.homedir(), ".m-gpux");
 const RUNS_DIR = path.join(STATE_DIR, "runs");
@@ -348,6 +349,7 @@ export async function browseVolumes(): Promise<void> {
     profiles.map((p) => ({ label: `$(account) ${p.name}`, description: p.active ? "active" : undefined, value: p.name })));
   if (!profile) { return; }
 
+  if (!(await ensureModalPython("Volume browser"))) { return; }
   let volumes: string[];
   try {
     volumes = await vscode.window.withProgress(

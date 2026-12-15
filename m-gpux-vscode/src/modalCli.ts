@@ -4,6 +4,7 @@
 // (projects, presets).
 export { hasMgpuxCli, ensureMgpuxCli } from "./cliBootstrap";
 import { resolvePython } from "./pythonResolver";
+import { ensureModalPython } from "./cliBootstrap";
 
 const { spawn } = require("child_process");
 
@@ -81,6 +82,7 @@ export function runCommand(
 }
 
 export async function activateProfile(profile: string, cwd?: string): Promise<void> {
+  if (!(await ensureModalPython("Switch account"))) { throw new Error("Local tools setup was cancelled or unavailable."); }
   const result = await runModal(["profile", "activate", profile], { cwd });
   if (result.exitCode !== 0) {
     const detail = (result.stderr || result.stdout || "unknown error").trim();

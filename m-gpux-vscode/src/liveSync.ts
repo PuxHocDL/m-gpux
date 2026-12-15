@@ -211,6 +211,7 @@ export function startLiveSync(opts: {
 }
 
 export interface PullOptions {
+  allowSetup?: boolean;
   volumeName: string;
   workspaceDir: string;
   profile: ModalProfile;
@@ -220,6 +221,7 @@ export interface PullOptions {
 /** Push the local workspace up to the session's Volume, on demand. */
 export async function pushWorkspace(opts: PullOptions): Promise<{ pushed: number; skipped: number; bytes: number }> {
   const res = await runVolumeSync({
+    allowSetup: opts.allowSetup,
     mode: "push",
     volumeName: opts.volumeName,
     localDir: opts.workspaceDir,
@@ -236,6 +238,7 @@ export async function pushWorkspace(opts: PullOptions): Promise<{ pushed: number
  *  writes only files whose bytes differ. Returns files written + bytes. */
 export async function pullWorkspace(opts: PullOptions): Promise<{ pulled: number; skipped: number; bytes: number }> {
   const res = await runVolumeSync({
+    allowSetup: opts.allowSetup,
     mode: "pull",
     volumeName: opts.volumeName,
     localDir: opts.workspaceDir,

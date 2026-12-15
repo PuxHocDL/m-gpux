@@ -29,11 +29,16 @@
 | **Python** ≥ 3.10 | Used once to create the extension's private CLI environment |
 | **Modal account** | Token credentials for cloud workloads |
 
-You do **not** need to install `m-gpux` or `modal` globally. On first use the
-extension offers **Set up CLI**, creates an isolated virtual environment in VS
-Code's extension storage, and installs a compatible version of both tools. An
-existing CLI on `PATH` or the explicit `mgpux.cliPath` setting is still
-preferred.
+You do **not** need to install `m-gpux` or `modal` yourself. Choose **Set up
+automatically** once: the extension installs both tools together in a private
+environment in VS Code's extension storage. Deployment, workspace sync, the
+Volume browser, and Python diagnostics share this setup. The private environment
+is reused and updated when needed after an extension upgrade.
+
+An existing compatible CLI on `PATH` or the explicit `mgpux.cliPath` setting is
+still supported. The extension uses that CLI's Python when it is available next
+to the executable. Python itself must already be installed; setup downloads the
+Python package dependencies and needs network access.
 
 ---
 
@@ -225,7 +230,7 @@ token_secret = "as-yyyy"
 |---------|----------|
 | Extension not visible in sidebar | `Ctrl+Shift+P` → `Reload Window` |
 | `modal: command not found` | Run `M-GPUX: Set Up / Update CLI`; the managed environment includes Modal |
-| Dev Box action says CLI is missing | Choose **Install automatically**, or set `mgpux.cliPath` to an existing executable |
+| Dev Box action says CLI is missing | Choose **Set up automatically** to install both local tools, or set `mgpux.cliPath` to an existing executable |
 | `charmap codec can't encode` error | Update to the latest extension version (fixed: sets `PYTHONIOENCODING=utf-8`) |
 | Profile won't switch | Verify `~/.modal.toml` is valid TOML |
 | Billing shows no data | Click ⟳ Refresh — billing is fetched async via the Modal SDK |

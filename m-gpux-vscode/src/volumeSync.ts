@@ -20,6 +20,7 @@
 //     entire seeded workspace.
 import * as vscode from "vscode";
 import { resolvePython } from "./pythonResolver";
+import { ensureModalPython } from "./cliBootstrap";
 
 const { execFile } = require("child_process");
 
@@ -265,6 +266,8 @@ except Exception as exc:
 `;
 
 export interface VolumeSyncOptions {
+  /** Only explicit user actions may offer setup; background sync stays noninteractive. */
+  allowSetup?: boolean;
   mode: "push" | "pull";
   volumeName: string;
   localDir: string;
@@ -286,11 +289,12 @@ export interface VolumeSyncOptions {
 /** Run one push or pull against a Modal Volume. Throws on setup failure
  *  (no Python with modal installed) and on a hard error from the driver. */
 export async function runVolumeSync(opts: VolumeSyncOptions): Promise<VolumeSyncResult> {
-  const py = await resolvePython();
+  const py = opts.allowSetup ? await ensureModalPython("Workspace sync") : await resolvePython();
   if (!py || !py.hasModal) {
     throw new Error(
-      "No Python interpreter with the `modal` package was found. " +
-      "Install it with `pip install modal`, or set `mgpux.pythonPath`."
+      opts.allowSetup
+        ? "Local tools setup was cancelled or unavailable."
+        : "Local tools are unavailable. Run 'M-GPUX: Set Up / Update CLI' to restore workspace sync."
     );
   }
 

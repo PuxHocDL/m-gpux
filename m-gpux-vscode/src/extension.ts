@@ -13,11 +13,11 @@ import { createPreset, runPresetByName, deletePresetCommand } from "./presetWiza
 import { billingReports, manageBudgets, manageGateway, manageImages, manageOtherClouds, manageServeEndpoint, openCliMenu, openDashboard, runCliInTerminal, showPreset } from "./cliActions";
 import { devUp, devManage } from "./devActions";
 import { listApps, activateProfile, runModal, modalCommand, isAliveAppState } from "./modalCli";
-import { initializeCliBootstrap, offerCliSetupIfMissing, setupMgpuxCli } from "./cliBootstrap";
+import { ensureModalPython, initializeCliBootstrap, offerCliSetupIfMissing, resolveMgpuxCli, setupMgpuxCli } from "./cliBootstrap";
 import { refreshFromModal } from "./sessionDiscovery";
 import { sessionStore, Session } from "./sessionStore";
 import { load as loadPersistedSessions, ensureDirs as ensureSessionDirs } from "./sessionPersistence";
-import { resolvePython, clearPythonCache } from "./pythonResolver";
+import { clearPythonCache } from "./pythonResolver";
 import {
   pullWorkspace,
   pushWorkspace,
@@ -146,13 +146,19 @@ export function activate(context: vscode.ExtensionContext) {
   // --- Commands ---
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("mgpux.setupCli", () => setupMgpuxCli())
+    vscode.commands.registerCommand("mgpux.setupCli", async () => {
+      if (await setupMgpuxCli()) { accountTree.refreshWithBilling(); }
+    })
   );
 
   // Keep activation fast; probe PATH in the background and offer the managed
   // environment once per extension version when no compatible CLI exists.
   const cliSetupTimer = setTimeout(
-    () => { offerCliSetupIfMissing().catch(() => { /* best-effort UX */ }); },
+    () => {
+      offerCliSetupIfMissing().then((ready) => {
+        if (ready) { accountTree.refreshWithBilling(); }
+      }).catch(() => { /* best-effort UX */ });
+    },
     750
   );
   context.subscriptions.push({ dispose: () => clearTimeout(cliSetupTimer) });
@@ -410,6 +416,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mgpux.refreshSessions", async () => {
+      if (!(await ensureModalPython("Refresh sessions"))) { return; }
       // Re-query Modal so statuses reflect reality (e.g. an app stopped from
       // outside the extension). This does NOT import untracked apps — see
       // mgpux.discoverApps for that.
@@ -434,6 +441,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
   context.subscriptions.push(
     vscode.commands.registerCommand("mgpux.discoverApps", async () => {
+      if (!(await ensureModalPython("Discover apps"))) { return; }
       // Explicit, user-initiated import of m-gpux apps running on Modal that
       // this window isn't tracking. Only this command adopts — the background
       // tick must not, or forgotten apps across every profile keep reappearing
@@ -540,6 +548,7 @@ export function activate(context: vscode.ExtensionContext) {
         async () => {
           try {
             const res = await pullWorkspace({
+              allowSetup: true,
               volumeName: t.volume, workspaceDir: t.target, profile: t.profile, output: s.output,
             });
             if (res.pulled > 0) {
@@ -576,6 +585,7 @@ export function activate(context: vscode.ExtensionContext) {
         async () => {
           try {
             const res = await pushWorkspace({
+              allowSetup: true,
               volumeName: t.volume, workspaceDir: t.target, profile: t.profile, output: s.output,
             });
             vscode.window.showInformationMessage(
@@ -621,6 +631,7 @@ export function activate(context: vscode.ExtensionContext) {
   const toggleAutoSync = async () => {
     const cfg = vscode.workspace.getConfiguration("mgpux");
     const next = !cfg.get<boolean>("autoSync", false);
+    if (next && !(await ensureModalPython("Auto-sync"))) { return; }
     await cfg.update("autoSync", next, vscode.ConfigurationTarget.Global);
     await applyAutoSyncState(next);
     vscode.window.showInformationMessage(
@@ -673,6 +684,7 @@ export function activate(context: vscode.ExtensionContext) {
         "Stop"
       );
       if (confirm !== "Stop") { return; }
+      if (s.appId && !(await ensureModalPython("Stop session"))) { return; }
 
       sessionStore.update(id, { status: "stopping" });
       s.output.appendLine("\n▸ Stop requested by user.");
@@ -745,32 +757,11 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("mgpux.checkPython", async () => {
       clearPythonCache();
-      const py = await resolvePython(true);
-      if (!py) {
-        const choice = await vscode.window.showErrorMessage(
-          "No Python interpreter found. Install Python 3.10–3.13 and re-run.",
-          "Open Python downloads"
-        );
-        if (choice === "Open Python downloads") {
-          vscode.env.openExternal(vscode.Uri.parse("https://www.python.org/downloads/"));
-        }
-        return;
-      }
+      const py = await ensureModalPython("Python diagnostics");
+      if (!py) { return; }
       const cmdline = [py.cmd, ...py.args].join(" ");
-      if (py.hasModal) {
-        vscode.window.showInformationMessage(
-          `M-GPUX uses: ${cmdline}  (Python ${py.version}, modal ✓)`
-        );
-      } else {
-        const choice = await vscode.window.showWarningMessage(
-          `Found Python ${py.version} (${cmdline}) but \`modal\` is not installed there. ` +
-          `Billing widgets will show no data. Install with: ${cmdline} -m pip install modal`,
-          "Open Modal docs"
-        );
-        if (choice === "Open Modal docs") {
-          vscode.env.openExternal(vscode.Uri.parse("https://modal.com/docs/guide"));
-        }
-      }
+      vscode.window.showInformationMessage(`M-GPUX uses: ${cmdline}  (Python ${py.version}, modal ✓)`);
+      accountTree.refreshWithBilling();
     })
   );
 
@@ -893,9 +884,10 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Re-resolve python whenever the user changes the override setting.
   context.subscriptions.push(
-    vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("mgpux.pythonPath")) {
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (e.affectsConfiguration("mgpux.pythonPath") || e.affectsConfiguration("mgpux.cliPath")) {
         clearPythonCache();
+        if (e.affectsConfiguration("mgpux.cliPath")) { await resolveMgpuxCli(true); }
         accountTree.refreshWithBilling();
       }
     })
@@ -904,6 +896,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 // ─── Helpers ─────────────────────────────────────────────────────
 async function stopAllAppsForProfiles(profiles: string[]): Promise<void> {
+  if (!(await ensureModalPython("Stop apps"))) { return; }
   // Collect running apps per profile first so the confirmation modal can
   // show a clear summary before we begin issuing destructive commands.
   const plan: { profile: string; appId: string; name: string }[] = [];

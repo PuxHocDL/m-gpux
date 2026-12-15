@@ -11,8 +11,7 @@ import {
 import { extractWebEndpoint, modalCommand } from "./modalCli";
 import { startLiveSync } from "./liveSync";
 import { loadProfiles, fetchFunctionWebUrl } from "./config";
-import { resolvePython } from "./pythonResolver";
-import { ensureMgpuxCli } from "./cliBootstrap";
+import { ensureModalPython } from "./cliBootstrap";
 
 const { spawn } = require("child_process");
 
@@ -38,16 +37,7 @@ export interface LaunchOptions {
 }
 
 export async function launchModalScript(opts: LaunchOptions): Promise<void> {
-  if (!(await resolvePython())?.hasModal) {
-    if (!(await ensureMgpuxCli("Modal deployment"))) { return; }
-    if (!(await resolvePython(true))?.hasModal) {
-      vscode.window.showErrorMessage(
-        "M-GPUX: No Python interpreter with Modal was found. " +
-        "Run 'M-GPUX: Set Up / Update CLI' or set mgpux.pythonPath to a Python with Modal installed."
-      );
-      return;
-    }
-  }
+  if (!(await ensureModalPython("Modal deployment"))) { return; }
 
   const runnerFilename = opts.runnerFilename ?? "modal_runner.py";
   const runnerPath = path.join(opts.cwd, runnerFilename);

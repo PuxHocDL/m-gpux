@@ -3,7 +3,7 @@ import * as os from "os";
 import * as path from "path";
 import { spawn } from "child_process";
 import * as vscode from "vscode";
-import { resolveBootstrapPython, setManagedPythonPath } from "./pythonResolver";
+import { PythonInterpreter, resolveBootstrapPython, resolvePython, setManagedPythonPath } from "./pythonResolver";
 
 interface CommandResult {
   stdout: string;
@@ -20,6 +20,7 @@ let managedMgpux = "";
 let bundledWheel: string | undefined;
 let cachedMgpux: string | undefined;
 let installPromise: Promise<boolean> | undefined;
+let setupPromise: Promise<boolean> | undefined;
 let output: vscode.OutputChannel | undefined;
 
 function executableNames(root: string): { bin: string; python: string; mgpux: string } {
@@ -88,9 +89,31 @@ function appendWellKnownBinDirs(): void {
 }
 
 function configureResolvedCommand(command: string): void {
+  if (!path.isAbsolute(command)) {
+    const name = os.platform() === "win32" && !path.extname(command) ? `${command}.exe` : command;
+    const directory = (process.env[pathKey()] ?? "").split(path.delimiter)
+      .filter(Boolean).find((entry) => {
+        const candidate = path.join(entry, name);
+        try {
+          fs.accessSync(candidate, fs.constants.X_OK);
+          return fs.statSync(candidate).isFile();
+        } catch { return false; }
+      });
+    if (directory) { command = path.resolve(directory, name); }
+  }
   cachedMgpux = command;
   if (path.isAbsolute(command)) {
     prependToProcessPath(path.dirname(command));
+    const directory = path.dirname(fs.realpathSync(command));
+    const pythonCandidates = [path.join(directory, os.platform() === "win32" ? "python.exe" : "python")];
+    if (os.platform() === "win32" && path.basename(directory).toLowerCase() === "scripts") {
+      pythonCandidates.push(path.join(path.dirname(directory), "python.exe"));
+    }
+    const python = pythonCandidates.find((candidate) => fs.existsSync(candidate));
+    if (python) {
+      setManagedPythonPath(python);
+      return;
+    }
   }
   if (managedPython && fs.existsSync(managedPython)) {
     setManagedPythonPath(managedPython);
@@ -191,7 +214,10 @@ export function initializeCliBootstrap(context: vscode.ExtensionContext): void {
     setManagedPythonPath(fs.existsSync(managedPython) ? managedPython : undefined);
   }
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
-    if (event.affectsConfiguration("mgpux.cliPath")) { cachedMgpux = undefined; }
+    if (event.affectsConfiguration("mgpux.cliPath")) {
+      cachedMgpux = undefined;
+      setManagedPythonPath(fs.existsSync(managedPython) ? managedPython : undefined);
+    }
   }));
 }
 
@@ -208,7 +234,7 @@ export async function resolveMgpuxCli(forceRefresh = false): Promise<string | un
     seen.add(key);
     if (await probeMgpux(command)) {
       configureResolvedCommand(command);
-      return command;
+      return cachedMgpux;
     }
   }
   return undefined;
@@ -316,7 +342,12 @@ async function installManagedCli(): Promise<boolean> {
       vscode.window.showInformationMessage("M-GPUX CLI is ready. The extension will manage it automatically.");
       return true;
     }
-  ));
+  )).catch((error) => {
+    output?.appendLine(`\nLocal tools setup failed: ${error instanceof Error ? error.message : String(error)}`);
+    output?.show(true);
+    vscode.window.showErrorMessage("M-GPUX local tools setup failed. See 'M-GPUX: CLI setup' output.");
+    return false;
+  });
   installPromise = currentInstall;
 
   try {
@@ -362,31 +393,55 @@ export async function setupMgpuxCli(): Promise<boolean> {
 
 /** Ensure CLI-only features can continue, with a one-click local bootstrap. */
 export async function ensureMgpuxCli(featureName: string): Promise<boolean> {
-  if (await resolveMgpuxCli()) { return true; }
-  const choice = await vscode.window.showWarningMessage(
-    `'${featureName}' needs a compatible m-gpux CLI. The extension can install an isolated copy without changing your system Python.`,
-    "Install automatically",
-    "Choose existing CLI",
-    "Open docs"
-  );
-  if (choice === "Install automatically") { return installManagedCli(); }
-  if (choice === "Choose existing CLI") { return chooseExistingCli(); }
-  if (choice === "Open docs") {
-    await vscode.env.openExternal(vscode.Uri.parse("https://puxhocdl.github.io/m-gpux/"));
+  if (setupPromise) { return setupPromise; }
+  if (installPromise) { return installPromise; }
+  const pending = (async () => {
+    if (await resolveMgpuxCli()) { return true; }
+    // An existing private environment already has the user's setup consent.
+    if (managedPython && fs.existsSync(managedPython)) { return installManagedCli(); }
+    const choice = await vscode.window.showWarningMessage(
+      `Set up local tools for ${featureName}? M-GPUX installs m-gpux and Modal together in a private environment.`,
+      "Set up automatically",
+      "Choose existing CLI",
+      "Open docs"
+    );
+    if (choice === "Set up automatically") { return installManagedCli(); }
+    if (choice === "Choose existing CLI") { return chooseExistingCli(); }
+    if (choice === "Open docs") {
+      await vscode.env.openExternal(vscode.Uri.parse("https://puxhocdl.github.io/m-gpux/"));
+    }
+    return false;
+  })();
+  setupPromise = pending;
+  try {
+    return await pending;
+  } finally {
+    setupPromise = undefined;
   }
-  return false;
+}
+
+/** User-initiated SDK actions share the same setup as CLI-backed features. */
+export async function ensureModalPython(featureName: string): Promise<PythonInterpreter | undefined> {
+  const existing = await resolvePython();
+  if (existing?.hasModal) { return existing; }
+  if (!(await ensureMgpuxCli(featureName))) { return undefined; }
+  const python = await resolvePython(true);
+  if (python?.hasModal) { return python; }
+  vscode.window.showErrorMessage(
+    "M-GPUX could not load Modal after local tools setup. Run 'M-GPUX: Set Up / Update CLI' to repair the environment."
+  );
+  return undefined;
 }
 
 /** Offer setup once per extension version without blocking activation. */
-export async function offerCliSetupIfMissing(): Promise<void> {
-  if (!extensionContext || await resolveMgpuxCli()) { return; }
+export async function offerCliSetupIfMissing(): Promise<boolean> {
+  if (!extensionContext) { return false; }
+  if (setupPromise) { return setupPromise; }
+  if (installPromise) { return installPromise; }
+  if (await resolveMgpuxCli()) { return true; }
+  if (managedPython && fs.existsSync(managedPython)) { return ensureMgpuxCli("M-GPUX"); }
   const key = `mgpux.cliSetupOffered.${extensionVersion}`;
-  if (extensionContext.globalState.get<boolean>(key)) { return; }
+  if (extensionContext.globalState.get<boolean>(key)) { return false; }
   await extensionContext.globalState.update(key, true);
-  const choice = await vscode.window.showInformationMessage(
-    "M-GPUX CLI was not found. Install a private copy to enable project, dev box, and workspace commands?",
-    "Set up CLI",
-    "Later"
-  );
-  if (choice === "Set up CLI") { await installManagedCli(); }
+  return ensureMgpuxCli("M-GPUX");
 }
