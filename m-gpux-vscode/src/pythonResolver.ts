@@ -59,7 +59,8 @@ function platformCandidates(): { cmd: string; args: string[] }[] {
 
 function probeInterpreter(cmd: string, args: string[]): Promise<PythonInterpreter | undefined> {
   return new Promise((resolve) => {
-    const probe = "import sys,json\ntry:\n import modal\n m=getattr(modal,'__version__','?')\nexcept Exception:\n m=None\nprint(json.dumps({'v':'%d.%d.%d'%sys.version_info[:3],'modal':m}))";
+    // Match the CLI bootstrap: workspace files must not shadow installed packages.
+    const probe = "import sys\nif sys.path and sys.path[0] in ('', '.'):\n del sys.path[0]\nimport json\ntry:\n import modal\n m=getattr(modal,'__version__','?')\nexcept Exception:\n m=None\nprint(json.dumps({'v':'%d.%d.%d'%sys.version_info[:3],'modal':m}))";
     execFile(cmd, [...args, "-c", probe], { timeout: 5000, shell: false } as any, (err: any, stdout: string) => {
       if (err) { resolve(undefined); return; }
       try {
@@ -88,15 +89,17 @@ export async function resolvePython(forceRefresh = false): Promise<PythonInterpr
   if (!forceRefresh && cachePromise) { return cachePromise; }
 
   cachePromise = (async () => {
+    let firstUsable: PythonInterpreter | undefined;
     // 1. Honour user setting first
     const cfg = vscode.workspace.getConfiguration("mgpux");
     const userPath = (cfg.get<string>("pythonPath") ?? "").trim();
     if (userPath) {
       const probed = await probeInterpreter(userPath, []);
-      if (probed) {
+      if (probed?.hasModal) {
         cachedInterpreter = probed;
         return probed;
       }
+      firstUsable = probed;
     }
 
     // 2. Prefer the interpreter owned by the extension's managed CLI. It has
@@ -111,7 +114,6 @@ export async function resolvePython(forceRefresh = false): Promise<PythonInterpr
 
     // 3. Walk candidates
     const candidates = platformCandidates();
-    let firstUsable: PythonInterpreter | undefined;
     for (const c of candidates) {
       const probed = await probeInterpreter(c.cmd, c.args);
       if (!probed) { continue; }

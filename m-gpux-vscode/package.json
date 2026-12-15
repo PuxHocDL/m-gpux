@@ -2,7 +2,7 @@
   "name": "m-gpux",
   "displayName": "M-GPUX — Modal GPU Orchestrator",
   "description": "Manage Modal GPU workloads, multi-profile accounts, and cloud billing directly from VS Code.",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "publisher": "puxpux",
   "license": "MIT",
   "repository": {
@@ -550,6 +550,7 @@
     }
   },
   "scripts": {
+    "test": "node --test",
     "vscode:prepublish": "npm run build:cli && npm run compile",
     "build:cli": "node scripts/build-cli-wheel.js",
     "compile": "node esbuild.js",

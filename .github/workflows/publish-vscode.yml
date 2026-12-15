@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Tag to publish (for example, v3.0.0)'
+        description: 'Git tag or branch to publish (for example, v4.1.1)'
         required: true
 
 permissions:
@@ -44,22 +44,28 @@ jobs:
         working-directory: m-gpux-vscode
         run: npm ci
 
+      - name: Tests
+        working-directory: m-gpux-vscode
+        run: npm test
+
       - name: Type check
         working-directory: m-gpux-vscode
         run: npx tsc --noEmit
 
-      - name: Verify package.json version matches tag
+      - name: Verify release version
+        id: release
         working-directory: m-gpux-vscode
+        env:
+          RELEASE_REF: ${{ github.event.inputs.ref || github.ref_name }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG="${{ github.event.inputs.ref || github.ref_name }}"
-          TAG_VERSION="${TAG#v}"
           echo "package.json: $PKG_VERSION"
-          echo "tag:          $TAG_VERSION"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::package.json version ($PKG_VERSION) does not match tag ($TAG_VERSION)"
+          if [[ "$RELEASE_REF" == v[0-9]* && "$PKG_VERSION" != "${RELEASE_REF#v}" ]]; then
+            echo "::error::package.json version ($PKG_VERSION) does not match tag ($RELEASE_REF)"
             exit 1
           fi
+          echo "tag=v$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Package VSIX
         working-directory: m-gpux-vscode
@@ -74,7 +80,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.ref || github.ref_name }}
-          name: ${{ github.event.inputs.ref || github.ref_name }}
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ steps.release.outputs.sha }}
+          name: ${{ steps.release.outputs.tag }}
           files: m-gpux-vscode/m-gpux-*.vsix
           generate_release_notes: true
