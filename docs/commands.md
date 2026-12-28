@@ -112,6 +112,14 @@ Interactive prompt to add or update a profile. You will be asked for:
 
 If a profile with the same name already exists, its credentials are updated.
 
+### show
+
+```bash
+m-gpux account show [profile_name] [--reveal]
+```
+
+Prints the saved token of one profile, or of every profile when no name is given. The secret is masked unless you pass `--reveal`, which also prints a ready-to-paste `modal token set` command. Treat revealed output like a password.
+
 ### switch
 
 ```bash

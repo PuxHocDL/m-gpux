@@ -148,6 +148,7 @@ Sessions that scaled to zero still appear; the first cell cold-starts them.
 |--------|-----|
 | **Add** | `+` button on Accounts panel, or `Ctrl+Shift+P` → `M-GPUX: Add Account` |
 | **Switch** | Click a profile name in the sidebar, or click the status bar, or `Ctrl+Shift+P` → `M-GPUX: Switch Account` |
+| **Show token** | Key icon next to a profile, or `Ctrl+Shift+P` → `M-GPUX: Show Token`. The secret is masked until you choose Reveal; copy the ID, the secret or a ready `modal token set` command |
 | **Remove** | Right-click a profile → Remove Account, or `Ctrl+Shift+P` → `M-GPUX: Remove Account` |
 | **Refresh** | Click the ⟳ button on the Accounts panel header — fetches live billing data |
 
@@ -178,6 +179,7 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `M-GPUX`:
 | `M-GPUX: Add Account` | Add a new Modal profile |
 | `M-GPUX: Switch Account` | Switch the active profile |
 | `M-GPUX: Remove Account` | Delete a profile |
+| `M-GPUX: Show Token` | View and copy a saved Modal token |
 | `M-GPUX: Refresh Accounts` | Reload accounts and fetch billing data |
 | `M-GPUX: Show Billing Usage` | Aggregate billing report across accounts |
 | `M-GPUX: Open Billing Dashboard` | Open Modal usage page in browser |

@@ -2,7 +2,7 @@
   "name": "m-gpux",
   "displayName": "M-GPUX — Modal GPU Orchestrator",
   "description": "Manage Modal GPU workloads, multi-profile accounts, and cloud billing directly from VS Code.",
-  "version": "4.1.2",
+  "version": "4.1.3",
   "publisher": "puxpux",
   "license": "MIT",
   "repository": {
@@ -105,6 +105,12 @@
         "title": "Switch Account",
         "category": "M-GPUX",
         "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "mgpux.showToken",
+        "title": "Show Token",
+        "category": "M-GPUX",
+        "icon": "$(key)"
       },
       {
         "command": "mgpux.removeAccount",
@@ -458,6 +464,15 @@
           "command": "mgpux.switchAccount",
           "when": "view == mgpux.accountsView && viewItem == account",
           "group": "inline"
+        },
+        {
+          "command": "mgpux.showToken",
+          "when": "view == mgpux.accountsView && viewItem == account",
+          "group": "inline"
+        },
+        {
+          "command": "mgpux.showToken",
+          "when": "view == mgpux.accountsView && viewItem == account"
         },
         {
           "command": "mgpux.removeAccount",

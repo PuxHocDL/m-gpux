@@ -564,6 +564,7 @@ MENU: list[tuple[str, str, list[Item]]] = [
         [
             ("List", "Profiles and the active one", ["account", "list"]),
             ("Add", "Save a Modal token as a profile", ["account", "add"]),
+            ("Show token", "View a saved token", ["account", "show", _profile, _flag("Show the full secret?", "--reveal")]),
             ("Switch", "Make a profile active", ["account", "switch", _profile]),
             ("Remove", "Delete a profile", ["account", "remove", _profile]),
         ],

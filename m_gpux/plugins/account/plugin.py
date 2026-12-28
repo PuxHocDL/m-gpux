@@ -166,6 +166,40 @@ def add_account(
     console.print(f"[green]Added profile '{name}' successfully![/green]")
 
 
+@app.command("show", help="Show the stored token of one profile, or of all of them.")
+def show_account(
+    name: str = typer.Argument(None, help="Profile name (default: every profile)"),
+    reveal: bool = typer.Option(False, "--reveal", help="Print the full token secret"),
+):
+    """Review saved Modal tokens. The secret stays masked unless --reveal is given."""
+    doc = load_config()
+    if name and name not in doc:
+        console.print(f"[red]Error: Profile '{name}' not found.[/red]")
+        raise typer.Exit(1)
+    if not doc:
+        console.print("[yellow]No profiles found. Run `m-gpux account add` to configure.[/yellow]")
+        return
+
+    # soft_wrap keeps each value on one line so it can be copied whole
+    def out(text: str) -> None:
+        console.print(text, markup=False, highlight=False, soft_wrap=True)
+
+    for p in [name] if name else list(doc.keys()):
+        token_id = str(doc[p].get("token_id", ""))
+        secret = str(doc[p].get("token_secret", ""))
+        out(f"{p}{' (active)' if doc[p].get('active', False) else ''}")
+        if not (token_id and secret):
+            out("  no token stored")
+            continue
+        out(f"  Token ID:     {token_id}")
+        out(f"  Token secret: {secret if reveal else f'{secret[:3]}********{secret[-4:]}'}")
+        if reveal:
+            out(f"  modal token set --token-id {token_id} --token-secret {secret} --profile={p}")
+
+    if not reveal:
+        console.print("[dim]Use --reveal to print the full secret.[/dim]")
+
+
 @app.command("remove")
 def remove_account(name: str = typer.Argument(..., help="Name of the Modal profile to remove")):
     """Remove a Modal profile."""

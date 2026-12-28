@@ -33,6 +33,7 @@ import {
   switchProfile,
   getActiveProfile,
 } from "./config";
+import { showProfileToken } from "./tokenView";
 
 const { spawn } = require("child_process");
 
@@ -321,6 +322,27 @@ export function activate(context: vscode.ExtensionContext) {
           `Profile '${targetName}' removed.`
         );
         refreshAll();
+      }
+    )
+  );
+
+  // Show Token
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      "mgpux.showToken",
+      async (item?: AccountItem) => {
+        const profiles = loadProfiles();
+        let targetName = item && !item.isPlaceholder ? item.profileName : undefined;
+        if (!targetName) {
+          const pick = await vscode.window.showQuickPick(
+            profiles.map((p) => ({ label: p.name, description: p.active ? "active" : "" })),
+            { title: "Show Modal Token" }
+          );
+          if (!pick) { return; }
+          targetName = pick.label;
+        }
+        const profile = profiles.find((p) => p.name === targetName);
+        if (profile) { await showProfileToken(profile); }
       }
     )
   );
